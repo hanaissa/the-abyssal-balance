@@ -51,11 +51,17 @@ AppStatus pump_apply(PumpCommand command) {
 }
 
 AppStatus pump_start_fill(uint8_t speed_percent) {
-    return pump_apply((PumpCommand){ PUMP_FILL, speed_percent });
+    PumpCommand command;
+    command.direction = PUMP_FILL;
+    command.speed_percent = speed_percent;
+    return pump_apply(command);
 }
 
 AppStatus pump_start_drain(uint8_t speed_percent) {
-    return pump_apply((PumpCommand){ PUMP_DRAIN, speed_percent });
+    PumpCommand command;
+    command.direction = PUMP_DRAIN;
+    command.speed_percent = speed_percent;
+    return pump_apply(command);
 }
 
 void pump_stop(void) {
