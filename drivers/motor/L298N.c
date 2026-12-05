@@ -2,133 +2,148 @@
 #include "AppConfig.h"
 
 #ifdef PICO_ON_DEVICE
-#include "hardware/clocks.h"
-#include "hardware/gpio.h"
+#include "pico/stdlib.h"
 #include "hardware/pwm.h"
-#include "hardware/timer.h"
 
-#define L298N_PWM_FREQ_HZ 10000u
-#define L298N_PWM_COUNTS 1000u
-#define L298N_PWM_TOP (L298N_PWM_COUNTS - 1u)
-#define L298N_MAX_SPEED_PERCENT 100u
-#define L298N_DEADTIME_US 10u
+/* PWM frequency at the default 125 MHz RP2040 clock:
+ * 125,000,000 / (12.5 * (999 + 1)) = 10,000 Hz (10 kHz). */
+#define PWM_STEPS 1000u
+#define PWM_TOP (PWM_STEPS - 1u)
+#define PWM_CLKDIV 12.5f
+#define MAX_SPEED_PERCENT 100u
 
-static bool g_ready = false;
-static unsigned int g_slice = 0u;
-static PumpDirection g_active_direction = PUMP_STOP;
+/* Short electrical gap (T4 p29) before turning on the other pump. */
+#define SWITCH_DELAY_MS 1u
 
-static void l298n_force_all_off(void) {
-    gpio_set_outover(PIN_PUMP_FILL_ENABLE, GPIO_OVERRIDE_LOW);
-    gpio_set_outover(PIN_PUMP_DRAIN_ENABLE, GPIO_OVERRIDE_LOW);
-    pwm_set_enabled(g_slice, false);
-    pwm_set_both_levels(g_slice, 0u, 0u);
-    pwm_set_counter(g_slice, 0u);
-    g_active_direction = PUMP_STOP;
+/* Hardware wiring summary:
+ * - GP8 (ENA) controls the fill pump speed; GP9 (ENB) controls the drain pump.
+ * - IN1/IN3 are wired HIGH and IN2/IN4 are wired LOW (fixed directions).
+ * - Pumps use an external 12 V supply on the L298N, never the Pico 3V3 pin. */
+
+static bool is_initialized = false;
+static uint pwm_slice = 0u;
+static PumpDirection current_direction = PUMP_STOP;
+
+static void turn_pin_off(uint pin) {
+    gpio_init(pin);
+    gpio_put(pin, 0);
+    gpio_set_dir(pin, GPIO_OUT);
+}
+
+static void stop_both_pumps(void) {
+    pwm_set_gpio_level(PIN_PUMP_FILL_ENABLE, 0u);
+    pwm_set_gpio_level(PIN_PUMP_DRAIN_ENABLE, 0u);
+    turn_pin_off(PIN_PUMP_FILL_ENABLE);
+    turn_pin_off(PIN_PUMP_DRAIN_ENABLE);
+    pwm_set_enabled(pwm_slice, false);
+    current_direction = PUMP_STOP;
+}
+
+static uint16_t speed_to_pwm_level(uint8_t speed_percent) {
+    return (uint16_t)(((uint32_t)speed_percent * PWM_STEPS) / MAX_SPEED_PERCENT);
 }
 
 AppStatus l298n_init(void) {
-    if (g_ready) {
-        l298n_force_all_off();
+    if (is_initialized) {
+        stop_both_pumps();
         return APP_OK;
     }
 
-    const unsigned int fill_slice = pwm_gpio_to_slice_num(PIN_PUMP_FILL_ENABLE);
-    const unsigned int drain_slice = pwm_gpio_to_slice_num(PIN_PUMP_DRAIN_ENABLE);
-    const unsigned int fill_chan = pwm_gpio_to_channel(PIN_PUMP_FILL_ENABLE);
-    const unsigned int drain_chan = pwm_gpio_to_channel(PIN_PUMP_DRAIN_ENABLE);
-    const uint32_t sys_hz = clock_get_hz(clk_sys);
-    const float clkdiv =
-        (float)sys_hz / (float)(L298N_PWM_FREQ_HZ * L298N_PWM_COUNTS);
-    pwm_config cfg;
+    const uint fill_slice = pwm_gpio_to_slice_num(PIN_PUMP_FILL_ENABLE);
+    const uint drain_slice = pwm_gpio_to_slice_num(PIN_PUMP_DRAIN_ENABLE);
+    /* Even GPIOs use PWM channel A and odd GPIOs use channel B. */
+    const bool same_channel =
+        (PIN_PUMP_FILL_ENABLE % 2u) == (PIN_PUMP_DRAIN_ENABLE % 2u);
 
     if (PIN_PUMP_FILL_ENABLE == PIN_PUMP_DRAIN_ENABLE ||
         fill_slice != drain_slice ||
-        fill_chan != PWM_CHAN_A ||
-        drain_chan != PWM_CHAN_B ||
-        clkdiv < 1.0f ||
-        clkdiv >= 256.0f) {
-        g_ready = false;
-        g_active_direction = PUMP_STOP;
+        same_channel) {
+        is_initialized = false;
+        current_direction = PUMP_STOP;
         return APP_ERROR;
     }
 
-    gpio_set_outover(PIN_PUMP_FILL_ENABLE, GPIO_OVERRIDE_LOW);
-    gpio_set_outover(PIN_PUMP_DRAIN_ENABLE, GPIO_OVERRIDE_LOW);
+    /* Keep both enable pins LOW before configuring PWM. */
+    turn_pin_off(PIN_PUMP_FILL_ENABLE);
+    turn_pin_off(PIN_PUMP_DRAIN_ENABLE);
 
     pwm_set_enabled(fill_slice, false);
-    cfg = pwm_get_default_config();
-    pwm_config_set_wrap(&cfg, L298N_PWM_TOP);
-    pwm_config_set_clkdiv(&cfg, clkdiv);
-    pwm_init(fill_slice, &cfg, false);
-    pwm_set_both_levels(fill_slice, 0u, 0u);
-    pwm_set_counter(fill_slice, 0u);
+    pwm_set_wrap(fill_slice, PWM_TOP);
+    pwm_set_clkdiv(fill_slice, PWM_CLKDIV);
+    pwm_set_gpio_level(PIN_PUMP_FILL_ENABLE, 0u);
+    pwm_set_gpio_level(PIN_PUMP_DRAIN_ENABLE, 0u);
 
-    gpio_set_function(PIN_PUMP_FILL_ENABLE, GPIO_FUNC_PWM);
-    gpio_set_function(PIN_PUMP_DRAIN_ENABLE, GPIO_FUNC_PWM);
-
-    g_slice = fill_slice;
-    // Selecting a GPIO function clears its overrides in the Pico SDK.
-    l298n_force_all_off();
-    g_ready = true;
+    pwm_slice = fill_slice;
+    current_direction = PUMP_STOP;
+    is_initialized = true;
     return APP_OK;
 }
 
 AppStatus l298n_apply(PumpDirection direction, uint8_t speed_percent) {
-    uint16_t level;
-    uint16_t level_a;
-    uint16_t level_b;
-    unsigned int active_pin;
-
-    if (!g_ready) {
+    if (!is_initialized) {
         return APP_NOT_READY;
     }
 
     switch (direction) {
         case PUMP_STOP:
-            l298n_force_all_off();
+            stop_both_pumps();
             return APP_OK;
+
         case PUMP_FILL:
         case PUMP_DRAIN:
-            if (speed_percent > L298N_MAX_SPEED_PERCENT) {
-                l298n_force_all_off();
+            if (speed_percent > MAX_SPEED_PERCENT) {
+                stop_both_pumps();
                 return APP_ERROR;
             }
             if (speed_percent == 0u) {
-                l298n_force_all_off();
+                stop_both_pumps();
                 return APP_OK;
             }
             break;
+
         default:
-            l298n_force_all_off();
+            stop_both_pumps();
             return APP_ERROR;
     }
 
-    level = (uint16_t)(((uint32_t)speed_percent * L298N_PWM_COUNTS) /
-                       L298N_MAX_SPEED_PERCENT);
-    level_a = (direction == PUMP_FILL) ? level : 0u;
-    level_b = (direction == PUMP_DRAIN) ? level : 0u;
+    uint16_t level = speed_to_pwm_level(speed_percent);
+    uint active_pin;
+    if (direction == PUMP_FILL) {
+        active_pin = PIN_PUMP_FILL_ENABLE;
+    } else {
+        active_pin = PIN_PUMP_DRAIN_ENABLE;
+    }
 
-    if (g_active_direction == direction) {
-        pwm_set_both_levels(g_slice, level_a, level_b);
+    /* Same pump already running: update its speed without stopping. */
+    if (current_direction == direction) {
+        pwm_set_gpio_level(active_pin, level);
         return APP_OK;
     }
 
-    l298n_force_all_off();
-    pwm_set_both_levels(g_slice, level_a, level_b);
-    busy_wait_us_32(L298N_DEADTIME_US);
-    pwm_set_enabled(g_slice, true);
-    active_pin = (direction == PUMP_FILL) ? PIN_PUMP_FILL_ENABLE
-                                          : PIN_PUMP_DRAIN_ENABLE;
-    gpio_set_outover(active_pin, GPIO_OVERRIDE_NORMAL);
-    g_active_direction = direction;
+    /* Stop both pumps first so fill and drain can never run at the same time. */
+    stop_both_pumps();
+    sleep_ms(SWITCH_DELAY_MS);
+
+    if (direction == PUMP_FILL) {
+        pwm_set_gpio_level(PIN_PUMP_FILL_ENABLE, level);
+        pwm_set_gpio_level(PIN_PUMP_DRAIN_ENABLE, 0u);
+    } else {
+        pwm_set_gpio_level(PIN_PUMP_FILL_ENABLE, 0u);
+        pwm_set_gpio_level(PIN_PUMP_DRAIN_ENABLE, level);
+    }
+
+    pwm_set_enabled(pwm_slice, true);
+    /* Connect only the chosen pump pin to PWM; the other pin stays forced LOW. */
+    gpio_set_function(active_pin, GPIO_FUNC_PWM);
+    current_direction = direction;
     return APP_OK;
 }
 
 void l298n_emergency_stop(void) {
-    if (!g_ready) {
+    if (!is_initialized) {
         return;
     }
-    l298n_force_all_off();
+    stop_both_pumps();
 }
 #else
 AppStatus l298n_init(void) {

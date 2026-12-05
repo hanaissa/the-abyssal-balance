@@ -50,6 +50,20 @@ AppStatus pump_apply(PumpCommand command) {
     return status;
 }
 
+AppStatus pump_start_fill(uint8_t speed_percent) {
+    PumpCommand command;
+    command.direction = PUMP_FILL;
+    command.speed_percent = speed_percent;
+    return pump_apply(command);
+}
+
+AppStatus pump_start_drain(uint8_t speed_percent) {
+    PumpCommand command;
+    command.direction = PUMP_DRAIN;
+    command.speed_percent = speed_percent;
+    return pump_apply(command);
+}
+
 void pump_stop(void) {
     l298n_emergency_stop();
 }
