@@ -19,8 +19,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h> //some functions need NULL to be defined
-#include "pico/stdlib.h"
-#include "hardware/spi.h"
+#include <pico/stdlib.h>
+#include <hardware/spi.h>
 #include "AppConfig.h"
 
 /*******************************************************************************
