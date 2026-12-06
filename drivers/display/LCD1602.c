@@ -2,7 +2,7 @@
 #include "LCD1602.h"
 #include "AppConfig.h"
 #if defined(ABYSSAL_USE_PICO_SDK) && ABYSSAL_USE_PICO_SDK
-#include <stdio.h>
+#include <stddef.h>
 #include "pico/stdlib.h"
 #include "hardware/i2c.h"
 
@@ -100,17 +100,47 @@ AppStatus lcd1602_init(void) {
     return APP_OK;
 }
 
+static void lcd_append_level(char *line, size_t capacity,
+                             size_t position, uint16_t level)
+{
+    uint16_t divisor = 10000u;
+
+    if (position >= capacity) {
+        return;
+    }
+
+    while (divisor > 1u && level < divisor) {
+        divisor = divisor / 10u;
+    }
+
+    while (divisor > 0u && position + 1u < capacity) {
+        unsigned digit = (level / divisor) % 10u;
+        line[position] = (char)('0' + digit);
+        position = position + 1u;
+        divisor = divisor / 10u;
+    }
+
+    line[position] = '\0';
+}
+
 // Show target and current water levels
-AppStatus lcd1602_show_levels(uint16_t target, uint16_t current) {
-    if (!ready) return APP_NOT_READY;
+AppStatus lcd1602_show_levels(uint16_t target, uint16_t current)
+{
+    if (!ready) {
+        return APP_NOT_READY;
+    }
 
-    char line[17];
+    char target_line[17] = "Target: ";
+    char current_line[17] = "Current: ";
 
-    snprintf(line, sizeof(line), "Target: %u", (unsigned)target);
-    if (lcd_line(0, line) != APP_OK) return APP_ERROR;
+    lcd_append_level(target_line, sizeof target_line, 8u, target);
+    lcd_append_level(current_line, sizeof current_line, 9u, current);
 
-    snprintf(line, sizeof(line), "Current: %u", (unsigned)current);
-    return lcd_line(1, line);
+    if (lcd_line(0, target_line) != APP_OK) {
+        return APP_ERROR;
+    }
+
+    return lcd_line(1, current_line);
 }
 
 // Display text on first row
