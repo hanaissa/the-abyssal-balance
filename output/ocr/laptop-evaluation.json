@@ -1,0 +1,27 @@
+{
+  "model": "microsoft/trocr-small-handwritten",
+  "revision": "cbb95519796173e7d96dcac9257af115d57f9ca2",
+  "scope": "Saved development camera fixtures, not independent handwriting accuracy",
+  "cases": [
+    {
+      "photo": "camera-ocr-white-paper-4.png",
+      "expected": "HELLO 123",
+      "actual": "mello123",
+      "exact": false
+    },
+    {
+      "photo": "camera-ocr-v2-fresh-1.png",
+      "expected": "HELLO 123",
+      "actual": "hezzollis",
+      "exact": false
+    },
+    {
+      "photo": "camera-ocr-v2-verification-13.png",
+      "expected": "HELLO 123",
+      "actual": "HELLO123 ,",
+      "exact": false
+    }
+  ],
+  "exact": 0,
+  "total": 3
+}

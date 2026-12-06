@@ -3,6 +3,6 @@
 #include "AppTypes.h"
 
 AppStatus rc522_init(void);
-AppStatus rc522_poll(RfidUid *uid);
-AppStatus rc522_read_target_level(const RfidUid *uid, uint16_t *target_level);
+AppStatus rc522_poll(RfidUid *card_id);
+AppStatus rc522_read_target_level(const RfidUid *card_id, uint16_t *target_level);
 #endif

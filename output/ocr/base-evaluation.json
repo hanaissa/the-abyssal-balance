@@ -1,0 +1,30 @@
+{
+  "model": "microsoft/trocr-base-handwritten",
+  "revision": "eaacaf452b06415df8f10bb6fad3a4c11e609406",
+  "scope": "Saved development fixtures, not general handwriting accuracy",
+  "cases": [
+    {
+      "photo": "camera-ocr-white-paper-4.png",
+      "expected": "HELLO 123",
+      "actual": "mello 123",
+      "exact": false,
+      "seconds": 3.766
+    },
+    {
+      "photo": "camera-ocr-v2-fresh-1.png",
+      "expected": "HELLO 123",
+      "actual": "mendozza",
+      "exact": false,
+      "seconds": 3.641
+    },
+    {
+      "photo": "camera-ocr-v2-verification-13.png",
+      "expected": "HELLO 123",
+      "actual": "mellorzziii",
+      "exact": false,
+      "seconds": 5.109
+    }
+  ],
+  "exact": 0,
+  "total": 3
+}

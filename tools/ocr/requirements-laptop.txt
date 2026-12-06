@@ -1,0 +1,14 @@
+# NOT IN CURRICULUM: torch; approved local laptop OCR dependency.
+torch>=2.6,<3
+# NOT IN CURRICULUM: transformers; approved local laptop OCR dependency.
+transformers>=4.48,<5
+# NOT IN CURRICULUM: pillow; approved local laptop OCR dependency.
+pillow>=10,<14
+# NOT IN CURRICULUM: sentencepiece; approved local laptop OCR dependency.
+sentencepiece>=0.2,<1
+# NOT IN CURRICULUM: pyserial; approved local laptop OCR dependency.
+pyserial>=3.5,<4
+# NOT IN CURRICULUM: numpy; approved local laptop OCR dependency.
+numpy>=1.26,<3
+# NOT IN CURRICULUM: opencv-python; approved local laptop OCR dependency.
+opencv-python>=4.8,<5

@@ -1,4 +1,11 @@
-add_library(abyssal_camera Camera.c OCR.c ocr/OCRModel.c)
+# NOT IN CURRICULUM: laptop OCR build selection; explicitly approved for this mode.
+option(ABYSSAL_OCR_ON_LAPTOP "Run OCR through the USB laptop program" ${ABYSSAL_USE_PICO_SDK})
+# NOT IN CURRICULUM: conditional OCR source selection; approved laptop OCR scope.
+if(ABYSSAL_OCR_ON_LAPTOP)
+    add_library(abyssal_camera Camera.c LaptopOCR.c)
+else()
+    add_library(abyssal_camera Camera.c OCR.c ocr/OCRModel.c)
+endif()
 target_include_directories(abyssal_camera PUBLIC
     "${CMAKE_CURRENT_LIST_DIR}" "${CMAKE_CURRENT_LIST_DIR}/../../include")
 target_compile_features(abyssal_camera PRIVATE c_std_11)
@@ -6,6 +13,11 @@ if(NOT MSVC)
     target_link_libraries(abyssal_camera PUBLIC m)
 endif()
 if(ABYSSAL_USE_PICO_SDK)
+    # NOT IN CURRICULUM: USB stdio linkage for approved laptop OCR transport.
+    if(ABYSSAL_OCR_ON_LAPTOP)
+        pico_enable_stdio_usb(abyssal_camera 1)
+        pico_enable_stdio_uart(abyssal_camera 0)
+    endif()
     add_subdirectory(vendor/PicoCamera)
     target_compile_features(pico_camera PRIVATE cxx_std_17)
     target_compile_definitions(abyssal_camera PRIVATE ABYSSAL_USE_PICO_SDK=1)

@@ -1,25 +1,25 @@
 #include "RC522.h"
 #include <stddef.h>
 
-static void clear_uid(RfidUid *uid) {
-    uid->length = 0;
+static void clear_card_id(RfidUid *card_id) {
+    card_id->length = 0;
     for (unsigned i = 0; i < 10; ++i) {
-        uid->uid[i] = 0;
+        card_id->uid[i] = 0;
     }
 }
 
-static bool decode_target(const uint8_t data[18], uint16_t *target) {
-    if (data[0] != 'A' || data[1] != 'B' || data[2] != 'W' || data[3] != 'L' ||
-        data[4] != 1 || data[5] != 0 ||
-        (unsigned)data[6] + data[8] != 255 || (unsigned)data[7] + data[9] != 255) {
+static bool get_target(const uint8_t card_data[18], uint16_t *target_level) {
+    if (card_data[0] != 'A' || card_data[1] != 'B' || card_data[2] != 'W' || card_data[3] != 'L' ||
+        card_data[4] != 1 || card_data[5] != 0 ||
+        (unsigned)card_data[6] + card_data[8] != 255 || (unsigned)card_data[7] + card_data[9] != 255) {
         return false;
     }
     for (unsigned i = 10; i < 16; ++i) {
-        if (data[i] != 0) { return false; }
+        if (card_data[i] != 0) { return false; }
     }
-    uint16_t value = (uint16_t)((uint16_t)data[6] | (uint16_t)data[7] << 8);
-    if (value != 500 && value != 750 && value != 1000) { return false; }
-    *target = value;
+    uint16_t stored_target = (uint16_t)((uint16_t)card_data[6] | (uint16_t)card_data[7] << 8);
+    if (stored_target != 500 && stored_target != 750 && stored_target != 1000) { return false; }
+    *target_level = stored_target;
     return true;
 }
 
@@ -27,72 +27,74 @@ static bool decode_target(const uint8_t data[18], uint16_t *target) {
 #include "mfrc522.h"
 
 static MFRC522Ptr_t reader;
-static bool initialized;
+static bool reader_initialized;
 static uint8_t reader_version;
 
-static bool reader_healthy(void) {
+static bool check_reader(void) {
     return reader && reader_version != 0 && reader_version != 0xff &&
            PCD_ReadRegister(reader, VersionReg) == reader_version &&
            PCD_ReadRegister(reader, TModeReg) == 0x80 &&
            (PCD_ReadRegister(reader, TxControlReg) & 3) == 3;
 }
 
-static bool card_timeout(void) {
-    return reader_healthy() && (PCD_ReadRegister(reader, ComIrqReg) & 1) &&
+static bool check_card_timeout(void) {
+    return check_reader() && (PCD_ReadRegister(reader, ComIrqReg) & 1) &&
            !(PCD_ReadRegister(reader, ErrorReg) & 0xdb);
 }
 
 AppStatus rc522_init(void) {
-    initialized = false;
+    reader_initialized = false;
     if (!reader) { reader = MFRC522_Init(); }
     if (!reader) { return APP_ERROR; }
     PCD_Init(reader, spi0);
     reader_version = PCD_ReadRegister(reader, VersionReg);
-    initialized = reader_healthy();
-    return initialized ? APP_OK : APP_ERROR;
+    reader_initialized = check_reader();
+    return reader_initialized ? APP_OK : APP_ERROR;
 }
 
-AppStatus rc522_poll(RfidUid *uid) {
-    if (!uid) { return APP_ERROR; }
-    clear_uid(uid);
-    if (!initialized || !reader_healthy()) { return APP_ERROR; }
-    uint8_t atqa[2];
-    uint8_t length = sizeof atqa;
-    StatusCode status = PICC_RequestA(reader, atqa, &length);
+AppStatus rc522_poll(RfidUid *card_id) {
+    if (!card_id) { return APP_ERROR; }
+    clear_card_id(card_id);
+    if (!reader_initialized || !check_reader()) { return APP_ERROR; }
+    uint8_t card_response[2];
+    uint8_t received_length = sizeof card_response;
+    StatusCode status = PICC_RequestA(reader, card_response, &received_length);
     if (status == STATUS_TIMEOUT) {
-        return card_timeout() ? APP_NOT_READY : APP_ERROR;
+        return check_card_timeout() ? APP_NOT_READY : APP_ERROR;
     }
-    if (status != STATUS_OK || length != sizeof atqa || !PICC_ReadCardSerial(reader)) {
+    if (status != STATUS_OK || received_length != sizeof card_response || !PICC_ReadCardSerial(reader)) {
         return APP_ERROR;
     }
-    uint8_t size = reader->uid.size;
-    if (size != 4 && size != 7 && size != 10) { return APP_ERROR; }
-    if (PICC_HaltA(reader) != STATUS_OK || !card_timeout()) { return APP_ERROR; }
-    uid->length = size;
-    for (uint8_t i = 0; i < size; ++i) { uid->uid[i] = reader->uid.uidByte[i]; }
+    uint8_t card_id_length = reader->uid.size;
+    if (card_id_length != 4 && card_id_length != 7 && card_id_length != 10) { return APP_ERROR; }
+    if (PICC_HaltA(reader) != STATUS_OK || !check_card_timeout()) { return APP_ERROR; }
+    card_id->length = card_id_length;
+    for (uint8_t i = 0; i < card_id_length; ++i) {
+        card_id->uid[i] = reader->uid.uidByte[i];
+    }
     return APP_OK;
 }
 
-static AppStatus block4_transaction(const RfidUid *uid, uint8_t data[18]) {
-    if (!uid || uid->length != 4) { return APP_ERROR; }
-    for (unsigned i = 0; i < uid->length; ++i) {
-        if (uid->uid[i] > 255) { return APP_ERROR; }
+static AppStatus read_card_data(const RfidUid *card_id, uint8_t card_data[18]) {
+    if (!card_id || card_id->length != 4) { return APP_ERROR; }
+    for (unsigned i = 0; i < card_id->length; ++i) {
+        if (card_id->uid[i] > 255) { return APP_ERROR; }
     }
-    if (!initialized || !reader_healthy()) { return APP_ERROR; }
+    if (!reader_initialized || !check_reader()) { return APP_ERROR; }
     PCD_StopCrypto1(reader);
-    uint8_t atqa[2];
-    uint8_t length = sizeof atqa;
-    StatusCode status = PICC_WakeupA(reader, atqa, &length);
-    if (status != STATUS_OK || length != sizeof atqa) {
-        return status == STATUS_TIMEOUT && card_timeout() ? APP_NOT_READY : APP_ERROR;
+    uint8_t card_response[2];
+    uint8_t received_length = sizeof card_response;
+    StatusCode status = PICC_WakeupA(reader, card_response, &received_length);
+    if (status != STATUS_OK || received_length != sizeof card_response) {
+        return status == STATUS_TIMEOUT && check_card_timeout() ? APP_NOT_READY : APP_ERROR;
     }
 
     AppStatus result = APP_ERROR;
     MIFARE_Key key = {{0xff, 0xff, 0xff, 0xff, 0xff, 0xff}};
     if (!PICC_ReadCardSerial(reader)) { goto cleanup; }
-    if (reader->uid.size != uid->length) { goto cleanup; }
-    for (unsigned i = 0; i < uid->length; ++i) {
-        if (reader->uid.uidByte[i] != uid->uid[i]) { goto cleanup; }
+    if (reader->uid.size != card_id->length) { goto cleanup; }
+    for (unsigned i = 0; i < card_id->length; ++i) {
+        if (reader->uid.uidByte[i] != card_id->uid[i]) { goto cleanup; }
     }
     if ((reader->uid.sak & 0x7f) != 0x08) {
         result = APP_UNSUPPORTED;
@@ -100,41 +102,41 @@ static AppStatus block4_transaction(const RfidUid *uid, uint8_t data[18]) {
     }
     status = PCD_Authenticate(reader, PICC_CMD_MF_AUTH_KEY_A, 4, &key, &reader->uid);
     if (status != STATUS_OK) { goto cleanup; }
-    length = 18;
-    status = MIFARE_Read(reader, 4, data, &length);
-    if (status == STATUS_OK && length == 18) { result = APP_OK; }
+    received_length = 18;
+    status = MIFARE_Read(reader, 4, card_data, &received_length);
+    if (status == STATUS_OK && received_length == 18) { result = APP_OK; }
 
 cleanup:
     status = PICC_HaltA(reader);
     PCD_StopCrypto1(reader);
-    if (status != STATUS_OK || !reader_healthy()) { result = APP_ERROR; }
+    if (status != STATUS_OK || !check_reader()) { result = APP_ERROR; }
     return result;
 }
 
 #else
 
 AppStatus rc522_init(void) { return APP_UNSUPPORTED; }
-AppStatus rc522_poll(RfidUid *uid) {
-    if (!uid) { return APP_ERROR; }
-    clear_uid(uid);
+AppStatus rc522_poll(RfidUid *card_id) {
+    if (!card_id) { return APP_ERROR; }
+    clear_card_id(card_id);
     return APP_UNSUPPORTED;
 }
-static AppStatus block4_transaction(const RfidUid *uid, uint8_t data[18]) {
-    (void)data;
-    if (!uid || uid->length != 4) { return APP_ERROR; }
-    for (unsigned i = 0; i < uid->length; ++i) {
-        if (uid->uid[i] > 255) { return APP_ERROR; }
+static AppStatus read_card_data(const RfidUid *card_id, uint8_t card_data[18]) {
+    (void)card_data;
+    if (!card_id || card_id->length != 4) { return APP_ERROR; }
+    for (unsigned i = 0; i < card_id->length; ++i) {
+        if (card_id->uid[i] > 255) { return APP_ERROR; }
     }
     return APP_UNSUPPORTED;
 }
 
 #endif
 
-AppStatus rc522_read_target_level(const RfidUid *uid, uint16_t *target_level) {
+AppStatus rc522_read_target_level(const RfidUid *card_id, uint16_t *target_level) {
     if (!target_level) { return APP_ERROR; }
     *target_level = 0;
-    uint8_t data[18];
-    AppStatus status = block4_transaction(uid, data);
+    uint8_t card_data[18];
+    AppStatus status = read_card_data(card_id, card_data);
     if (status != APP_OK) { return status; }
-    return decode_target(data, target_level) ? APP_OK : APP_NOT_READY;
+    return get_target(card_data, target_level) ? APP_OK : APP_NOT_READY;
 }

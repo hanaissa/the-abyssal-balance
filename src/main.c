@@ -23,13 +23,20 @@ enum {
     LEVEL_NOT_DISPLAYED = FULL_LEVEL + 1,
     RESET_TIMEOUT_US = 10000000
 };
+static bool capture_pending;
 
 static AppStatus capture_and_display(bool *code_displayed) {
     char text[256] = {0};
-    AppStatus status = camera_capture();
+    AppStatus status = APP_OK;
+    if (!capture_pending) {
+        status = camera_capture();
+        capture_pending = status == APP_OK;
+    }
     if (status == APP_OK) {
         status = ocr_read_text(text, sizeof text);
     }
+    if (status == APP_NOT_READY && ocr_is_busy()) { return APP_OK; }
+    capture_pending = false;
     camera_release_frame();
     text[sizeof text - 1] = '\0';
     if (status != APP_OK || !text[0]) {
@@ -47,6 +54,8 @@ static int stop_with_error(const char *message) {
     uv_led_set(false);
     printf("%s\n", message);
     lcd1602_show_lines(message, "Restart system");
+    ocr_cancel();
+    capture_pending = false;
     camera_deinit();
     return 1;
 }
@@ -127,6 +136,9 @@ int main(void) {
 
         if (buttons.reset_pressed && machine.state != STATE_RESETTING) {
             pump_stop();
+            ocr_cancel();
+            capture_pending = false;
+            camera_release_frame();
             if (uv_led_set(false) != APP_OK) { return stop_with_error("UV error"); }
             code_displayed = false;
             displayed_level = LEVEL_NOT_DISPLAYED;
@@ -166,7 +178,7 @@ int main(void) {
 
             case STATE_REWARD_SEQUENCE:
                 if (!code_displayed &&
-                    (uint32_t)(time_us_32() - started_at) >= OCR_RETRY_US) {
+                    (capture_pending || (uint32_t)(time_us_32() - started_at) >= OCR_RETRY_US)) {
                     if (capture_and_display(&code_displayed) != APP_OK) {
                         return stop_with_error("LCD error");
                     }

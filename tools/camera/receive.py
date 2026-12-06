@@ -19,9 +19,10 @@ def read_exact(stream, count, deadline):
     return bytes(result)
 
 
-def receive_frame(stream, deadline, log=print, on_ready=None):
+def receive_frame(stream, deadline, log=print, on_ready=None, first_line=None):
     while time.monotonic() < deadline:
-        line = bytearray()
+        line = bytearray(first_line) if first_line is not None else bytearray()
+        first_line = None
         while not line.endswith(b'\n'):
             line.extend(read_exact(stream, 1, deadline))
             if len(line) > 512:

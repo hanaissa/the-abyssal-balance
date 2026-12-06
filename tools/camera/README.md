@@ -21,8 +21,7 @@ internal DSP pattern. Raw `.rgb565` sidecars preserve the received payload.
 Python dependencies are in `requirements.txt`. Reconnect Pico USB normally
 before another run; this preview performs one sequence per boot.
 
-New scene previews also run the experimental **on-Pico** OCR on the captured
-frame, printing `OCR_STATUS` and `OCR_TEXT` only for an accepted result. This
-does not use Python OCR. The receiver allows up to 120 seconds for the full
-sequence; physical inference latency has not yet been measured. Read the
-[OCR limits](../../drivers/camera/ocr/MODEL.md) before relying on its text.
+The preview now captures and transmits photos only. To read handwriting on
+the laptop, use the single Python program in [the laptop OCR guide](../ocr/README.md).
+The same USB cable is sufficient. The receiver's legacy `--ocr-roi` option
+does not affect photo-only preview; use the laptop reader's `--crop` instead.

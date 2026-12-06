@@ -36,11 +36,14 @@ static AppStatus capture_and_display(char displayed[33], bool *valid) {
     AppStatus status = camera_capture();
     if (status == APP_OK) {
         status = ocr_read_text(text, sizeof text);
+        while (status == APP_NOT_READY && ocr_is_busy()) {
+            sleep_ms(1);
+            status = ocr_read_text(text, sizeof text);
+        }
     } else {
         printf("Camera capture failed: %d\n", status);
     }
-    /* OCR consumes the driver's current frame synchronously. Release it even
-     * after a failed capture/read; never display a previous frame's text. */
+    /* Retain the frame until the laptop reply or deadline, then release it. */
     camera_release_frame();
     text[sizeof text - 1] = '\0';
     bool captured = status == APP_OK && text[0];

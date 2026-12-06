@@ -58,7 +58,18 @@ off for camera-only verification. The receiver accepts `--no-display` and
 `--color-bars`. Reconnect USB normally between runs. A separate standalone
 SDK project is also available at `tools/camera/CMakeLists.txt`.
 
-## Evidence and limits
+## Laptop OCR (default Pico mode)
+
+Pico builds now use a USB bridge to `tools/ocr/laptop.py`, so the laptop reads
+uppercase/lowercase English handwriting and digits. See the
+[one-command instructions](../../tools/ocr/README.md). Keep the current frame
+until `ocr_is_busy()` becomes false; cancel before releasing a pending frame.
+The main application has been updated to poll while preserving button checks.
+The original standalone OCR below is retained only with
+`ABYSSAL_OCR_ON_LAPTOP=OFF`; its old measurements do not describe the laptop model.
+`Camera_Preview` now sends photos without doing recognition on the Pico.
+
+## Evidence and limits (capture and legacy standalone OCR)
 
 After migration the physical Pico passed two captures back-to-back through
 the public driver API with one initialization: 153600 bytes, one frame start,

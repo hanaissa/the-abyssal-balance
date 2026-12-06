@@ -17,10 +17,14 @@ typedef struct {
     uint8_t minimum_confidence; /* Classifier probability percent; not a guarantee. */
 } OCRDiagnostics;
 
-/* Standalone block-handwriting recognizer, trained on EMNIST. Recognizes
+/* Default Pico builds send frames to the laptop over USB. APP_NOT_READY with
+ * ocr_is_busy()==true means pending: keep the frame and poll again. Cancel
+ * before releasing a pending frame. There is a 120-second overall deadline.
+ * With ABYSSAL_OCR_ON_LAPTOP=OFF, the legacy standalone recognizer recognizes
  * separated A-Z/0-9, spaces, line breaks and colons; output is uppercase.
- * Not cursive, arbitrary punctuation, or a substitute for optical focus.
- * No heap allocation, network, PC, test files or font-template dependency.
+ * The legacy recognizer does not support cursive or arbitrary punctuation.
+ * Neither mode can compensate for unreadable optical focus.
+ * The legacy mode has no PC dependency. Laptop mode requires tools/ocr/laptop.py.
  * One control loop; static scratch storage is reused each call. */
 AppStatus ocr_init(void);
 /* Initialize camera and capture separately; recognizes the current frame.
@@ -28,10 +32,14 @@ AppStatus ocr_init(void);
  * APP_ERROR for bad arguments/frame/ROI or insufficient output capacity.
  * On failure a valid output buffer is cleared. Never returns canned text. */
 AppStatus ocr_read_text(char *buffer, uint16_t capacity);
-/* Same recognizer on a supplied validated RGB565 frame; also works on host. */
+/* Same operation on a supplied frame. The legacy model runs in host tests;
+ * the USB bridge returns APP_UNSUPPORTED in a non-Pico build. Laptop mode
+ * recognizes one line and reports confidence as unknown (zero). */
 AppStatus ocr_read_frame(const CameraFrame *frame, char *buffer, uint16_t capacity);
 AppStatus ocr_configure(const OCRConfig *config);
 AppStatus ocr_get_diagnostics(OCRDiagnostics *diagnostics);
+bool ocr_is_busy(void);
+void ocr_cancel(void);
 #ifdef __cplusplus
 }
 #endif

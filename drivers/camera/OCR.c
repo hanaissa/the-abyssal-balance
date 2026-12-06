@@ -26,6 +26,8 @@ static struct {
     char text[MAX_TEXT];
 } work;
 static bool ready;
+bool ocr_is_busy(void) { return false; }
+void ocr_cancel(void) { }
 static OCRConfig config;
 static OCRDiagnostics diagnostics;
 static unsigned width, height, image_width, image_height;

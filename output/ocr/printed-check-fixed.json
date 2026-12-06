@@ -1,0 +1,6 @@
+{
+  "scope": "Generated printed text software check; not handwriting or camera accuracy",
+  "expected": "Hello 123",
+  "actual": "Hello 123",
+  "exact": true
+}
