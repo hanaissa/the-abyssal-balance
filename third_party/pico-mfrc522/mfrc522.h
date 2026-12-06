@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <string.h> //some functions need NULL to be defined
 #include <pico/stdlib.h>
+/* NOT IN CURRICULUM: hardware/spi.h / spi_inst_t; approved RFID SPI dependency. */
 #include <hardware/spi.h>
 #include "AppConfig.h"
 
@@ -303,6 +304,7 @@ typedef struct {
 struct MFRC522_T {
 	Uid uid; // Used by PICC_ReadCardSerial().
 	// Variables used in the SSP(SPI) peripheral of the board
+/* NOT IN CURRICULUM: hardware/spi.h / spi_inst_t; approved RFID SPI dependency. */
 	spi_inst_t *spi; // Select SSP0 or SSP1
 	uint _chipSelectPin; // = {1, 8}; // As default example use GPIO1[8]= P1_5
 	uint8_t Tx_Buf[BUFFER_SIZE];
@@ -338,6 +340,7 @@ StatusCode PCD_CalculateCRC(MFRC522Ptr_t mfrc, uint8_t *data, uint8_t length,
 /*******************************************************************************
 * Functions for manipulating the MFRC522
 *******************************************************************************/
+/* NOT IN CURRICULUM: hardware/spi.h / spi_inst_t; approved RFID SPI dependency. */
 void PCD_Init(MFRC522Ptr_t mfrc, spi_inst_t *spi);
 void PCD_Reset(MFRC522Ptr_t mfrc);
 void PCD_AntennaOn(MFRC522Ptr_t mfrc);

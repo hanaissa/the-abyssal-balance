@@ -49,8 +49,11 @@ add_executable(abyssal_balance src/main.c)
 target_link_libraries(abyssal_balance PRIVATE abyssal_core)
 if(ABYSSAL_USE_PICO_SDK)
     target_compile_definitions(abyssal_core PRIVATE ABYSSAL_USE_PICO_SDK=1)
+    # NOT IN CURRICULUM: target_sources / pico-mfrc522; approved existing RFID dependency.
     target_sources(abyssal_core PRIVATE third_party/pico-mfrc522/mfrc522.c)
+    # NOT IN CURRICULUM: pico-mfrc522 include path; approved RFID library.
     target_include_directories(abyssal_core PRIVATE third_party/pico-mfrc522)
+    # NOT IN CURRICULUM: hardware_spi; approved RFID SPI linkage.
     target_link_libraries(abyssal_core PUBLIC pico_stdlib hardware_adc hardware_i2c hardware_spi hardware_pwm)
     target_link_libraries(abyssal_balance PRIVATE pico_stdlib)
     # GP0/GP1 are camera data, so application diagnostics must use USB.
