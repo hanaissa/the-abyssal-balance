@@ -35,7 +35,7 @@ static void provision(const char *line, const RfidUid *last, bool have_card) {
     for (unsigned i = 0; i < 4; ++i) {
         if (requested.uid[i] != last->uid[i]) { puts("UID differs from the last scanned card. No write."); return; }
     }
-    printf("Provisioning Card %u: target=%u raw ADC counts. Keep this card in range.\n",
+    printf("Provisioning Card %u: target=%u calibrated units. Keep this card in range.\n",
            card + 1, (unsigned)targets[card]);
     AppStatus status = rc522_provision_target_level(&requested, targets[card]);
     if (status != APP_OK) {
@@ -65,7 +65,7 @@ int main(void) {
         return 1;
     }
     puts("RFID target setup: normal scans READ ONLY. Writes require an explicit SET command.");
-    puts("Card 1 = 750; Card 2 = 1000; Card 3 = 500 raw ADC counts.");
+    puts("Card 1 = 750; Card 2 = 1000; Card 3 = 500 calibrated units.");
     puts("Scan ONE card and keep it in range. Type SET 1 XXXXXXXX (displayed UID, no spaces), then Enter.");
     puts("Use SET 2 or SET 3 for the other targets. Only blank block 4 is written; no key/trailer changes.");
     RfidUid last_uid = {0}; bool have_card = false;
@@ -114,7 +114,7 @@ int main(void) {
                         else {
                             uint16_t actual;
                             status = rc522_read_target_level(&uid, &actual);
-                            if (status == APP_OK) { printf("TARGET FROM CARD: %u raw ADC counts\n", (unsigned)actual); }
+                            if (status == APP_OK) { printf("TARGET FROM CARD: %u calibrated units\n", (unsigned)actual); }
                             else { printf("No verified target record (status=%d). No value inferred.\n", status); }
                         }
                     } else {

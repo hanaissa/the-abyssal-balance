@@ -21,7 +21,7 @@ followed by Enter, with the displayed four-byte UID as eight hex digits:
 SET 1 3D91DFEE
 ```
 
-This provisions Card 1 with 750 raw ADC counts. Use `SET 2 <actual UID>` for
+This provisions Card 1 with 750 calibrated water-level units. Use `SET 2 <actual UID>` for
 Card 2 (1000), and `SET 3 <actual UID>` for Card 3 (500), substituting each
 displayed UID without spaces or angle brackets. Scan just one card and keep it
 in range until `VERIFIED` appears. Remove and label it before scanning the next.
@@ -45,8 +45,8 @@ retry or recovery overwrite. A partial write can leave an invalid record.
 |---|---|
 | 0..3 | ASCII `ABWL` |
 | 4 | Version 1 |
-| 5 | Units 0: raw ADC counts |
-| 6..7 | Target unsigned 16-bit little-endian, range 0..4095 |
+| 5 | Legacy marker 0 (unchanged for existing cards) |
+| 6..7 | Calibrated target unsigned 16-bit little-endian, range 0..1000 |
 | 8..9 | Bytewise complement of bytes 6..7 |
 | 10..15 | Reserved zero bytes |
 

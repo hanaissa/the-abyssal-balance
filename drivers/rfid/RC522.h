@@ -42,7 +42,14 @@ AppStatus rc522_get_card_info(RfidCardInfo *info);
  * Call from the same control loop as rc522_poll; card must remain in range. */
 AppStatus rc522_read_block4(const RfidUid *uid, uint8_t data[16]);
 
-/* Read actual version-1 ABWL raw-ADC target record from block 4. Uses the
+/* Decode a complete 16-byte ABWL record without hardware access or scaling.
+ * APP_NOT_READY: malformed/out-of-range record. APP_ERROR: NULL argument.
+ * A valid output pointer is cleared on failure. Also used by host mocks. */
+AppStatus rc522_decode_target_record(const uint8_t data[16], uint16_t *target_level);
+
+/* Read the version-1 ABWL calibrated target (0..1000) directly from block 4.
+ * The stored numbers 500, 750 and 1000 are already water-level units.
+ * No ADC conversion is applied. Uses the
  * same card/key restrictions as rc522_read_block4. Never writes.
  * APP_NOT_READY: absent card or no valid target record; APP_ERROR: bad args,
  * hardware/authentication/CRC/cleanup failure; APP_UNSUPPORTED: other type/host.
@@ -50,7 +57,7 @@ AppStatus rc522_read_block4(const RfidUid *uid, uint8_t data[16]);
  */
 AppStatus rc522_read_target_level(const RfidUid *uid, uint16_t *target_level);
 
-/* Explicit provisioning ONLY: write a version-1 raw-ADC target (0..4095)
+/* Explicit provisioning ONLY: write a version-1 calibrated target (0..1000)
  * to blank (all 00 or all FF) block 4 of the same verified card, then read
  * back and compare every byte. An identical record succeeds without writing;
  * all other existing contents are refused. Same card/key/status restrictions

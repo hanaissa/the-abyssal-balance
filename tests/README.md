@@ -36,4 +36,4 @@ ctest --test-dir build/milestone2-host -C Release --output-on-failure
 
 The separate [camera regressions](CameraOCR_Test/picocamera/README.md) and
 [OCR tools](../tools/ocr/CMakeLists.txt) retain their existing checks and fixtures.
-The maintained [camera preview](../tools/camera/README.md) remains outside tests.
+The maintained [camera preview](../camera_preview/README.md) remains outside tests.

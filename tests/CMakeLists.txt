@@ -30,6 +30,52 @@ if(NOT ABYSSAL_USE_PICO_SDK)
     target_include_directories(WaterLevelDriver_Test PRIVATE WaterLevel_Test/mock_sdk
         ${CMAKE_SOURCE_DIR}/drivers/water ${CMAKE_SOURCE_DIR}/include)
     add_test(NAME WaterLevelDriver_Test COMMAND WaterLevelDriver_Test)
+
+    # Run these host-only executables directly; no new test framework is used.
+    add_executable(StateMachine_Test Integration_Test/main.c Integration_Test/mock_drivers.c
+        ${CMAKE_SOURCE_DIR}/drivers/camera/CameraTransport.c
+        ${CMAKE_SOURCE_DIR}/camera_preview/response.c
+        ${CMAKE_SOURCE_DIR}/src/StateMachine.c
+        ${CMAKE_SOURCE_DIR}/drivers/water/WaterLevel.c
+        ${CMAKE_SOURCE_DIR}/drivers/potentiometer/Potentiometer.c
+        ${CMAKE_SOURCE_DIR}/drivers/buttons/Buttons.c
+        ${CMAKE_SOURCE_DIR}/drivers/uv/UV_LED.c)
+    target_compile_definitions(StateMachine_Test PRIVATE PICO_ON_DEVICE=1)
+    target_include_directories(StateMachine_Test PRIVATE
+        Integration_Test/mock_sdk WaterLevel_Test/mock_sdk
+        ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/drivers/camera ${CMAKE_SOURCE_DIR}/camera_preview
+        ${CMAKE_SOURCE_DIR}/drivers/water ${CMAKE_SOURCE_DIR}/drivers/rfid
+        ${CMAKE_SOURCE_DIR}/drivers/potentiometer ${CMAKE_SOURCE_DIR}/drivers/buttons
+        ${CMAKE_SOURCE_DIR}/drivers/display ${CMAKE_SOURCE_DIR}/drivers/motor
+        ${CMAKE_SOURCE_DIR}/drivers/uv)
+    add_executable(Stage2Integration_Test Integration_Test/test_coordinator.c Integration_Test/mock_drivers.c
+        ${CMAKE_SOURCE_DIR}/drivers/camera/CameraTransport.c
+        ${CMAKE_SOURCE_DIR}/camera_preview/response.c
+        ${CMAKE_SOURCE_DIR}/src/StateMachine.c
+        ${CMAKE_SOURCE_DIR}/drivers/water/WaterLevel.c
+        ${CMAKE_SOURCE_DIR}/drivers/potentiometer/Potentiometer.c
+        ${CMAKE_SOURCE_DIR}/drivers/buttons/Buttons.c
+        ${CMAKE_SOURCE_DIR}/drivers/uv/UV_LED.c)
+    target_compile_definitions(Stage2Integration_Test PRIVATE PICO_ON_DEVICE=1)
+    target_include_directories(Stage2Integration_Test PRIVATE
+        Integration_Test/mock_sdk WaterLevel_Test/mock_sdk
+        ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src
+        ${CMAKE_SOURCE_DIR}/drivers/camera ${CMAKE_SOURCE_DIR}/camera_preview
+        ${CMAKE_SOURCE_DIR}/drivers/water ${CMAKE_SOURCE_DIR}/drivers/rfid
+        ${CMAKE_SOURCE_DIR}/drivers/potentiometer ${CMAKE_SOURCE_DIR}/drivers/buttons
+        ${CMAKE_SOURCE_DIR}/drivers/display ${CMAKE_SOURCE_DIR}/drivers/motor
+        ${CMAKE_SOURCE_DIR}/drivers/uv)
+    add_executable(WaterLevelConversion_Test WaterLevel_Test/test_conversion.c
+        ${CMAKE_SOURCE_DIR}/drivers/water/WaterLevel.c)
+    target_compile_definitions(WaterLevelConversion_Test PRIVATE PICO_ON_DEVICE=1)
+    target_include_directories(WaterLevelConversion_Test PRIVATE
+        WaterLevel_Test/mock_sdk ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/drivers/water)
+    add_executable(RFIDTargetRecord_Test RFID_Test/test_target_record.c
+        ${CMAKE_SOURCE_DIR}/drivers/rfid/RC522.c)
+    target_include_directories(RFIDTargetRecord_Test PRIVATE
+        ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/drivers/rfid)
 endif()
 add_placeholder_test(Potentiometer_Test)
 if(ABYSSAL_USE_PICO_SDK)
@@ -80,8 +126,21 @@ if(ABYSSAL_USE_PICO_SDK)
     pico_enable_stdio_uart(UV_LED_Test 0)
     pico_add_extra_outputs(UV_LED_Test)
 endif()
+
 if(NOT ABYSSAL_USE_PICO_SDK)
-    add_executable(OCR_Test OCR_Test/main.c)
-    target_link_libraries(OCR_Test PRIVATE abyssal_camera)
-    add_test(NAME OCR_Test COMMAND OCR_Test)
+    add_executable(L298NInterlock_Test DriverSafety_Test/test_interlock.c
+        ${CMAKE_SOURCE_DIR}/drivers/motor/Pump.c ${CMAKE_SOURCE_DIR}/drivers/motor/L298N.c)
+    target_compile_definitions(L298NInterlock_Test PRIVATE PICO_ON_DEVICE=1)
+    target_include_directories(L298NInterlock_Test PRIVATE DriverSafety_Test/mock_sdk
+        ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/drivers/motor)
+    add_test(NAME L298NInterlock_Test COMMAND L298NInterlock_Test)
+endif()
+
+if(NOT ABYSSAL_USE_PICO_SDK)
+    add_executable(LCDSafetyService_Test DriverSafety_Test/test_lcd_service.c
+        ${CMAKE_SOURCE_DIR}/drivers/display/LCD1602.c)
+    target_compile_definitions(LCDSafetyService_Test PRIVATE ABYSSAL_USE_PICO_SDK=1)
+    target_include_directories(LCDSafetyService_Test PRIVATE DriverSafety_Test/mock_sdk
+        ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/drivers/display)
+    add_test(NAME LCDSafetyService_Test COMMAND LCDSafetyService_Test)
 endif()

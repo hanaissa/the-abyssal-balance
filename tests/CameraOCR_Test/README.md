@@ -15,5 +15,5 @@ Flash `build/milestone2-pico/tests/CameraOCR_Test.uf2`. The LCD shows
 `Code Captured:` and the recognized text, or `Read failed`. OCR remains
 experimental; see [the model limits](../../drivers/camera/ocr/MODEL.md).
 
-The maintained USB image preview is unchanged in [tools/camera](../../tools/camera/README.md).
+The maintained USB image preview is unchanged in [camera_preview](../../camera_preview/README.md).
 Useful host regressions remain in `picocamera/`.

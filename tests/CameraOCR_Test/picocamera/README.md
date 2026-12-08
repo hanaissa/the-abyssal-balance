@@ -10,7 +10,7 @@ ctest --test-dir build/camera-regressions -C Release --output-on-failure
 ```
 
 Use [CameraOCR_Test](../README.md) for the Camera/OCR/LCD demonstration and
-[tools/camera](../../../tools/camera/README.md) for the maintained USB preview.
+[camera_preview](../../../camera_preview/README.md) for the maintained USB preview.
 Obsolete compatibility hardware launchers have been removed.
 The development notes below are historical; their old hardware commands and
 compatibility-launcher paths are superseded by these instructions.
@@ -21,7 +21,7 @@ compatibility-launcher paths are superseded by these instructions.
 
 **Implementation moved:** production capture, settings, patched dependency and
 frame validation are now in [`drivers/camera`](../../../drivers/camera/README.md).
-The maintained USB preview/receiver are in [`tools/camera`](../../../tools/camera/README.md).
+The maintained USB preview/receiver are in [`camera_preview`](../../../camera_preview/README.md).
 The legacy `PicoCamera_Test` target now calls that same public driver API.
 This test folder can be removed without removing the working implementation.
 The detailed notes below describe the earlier bench development.
@@ -151,7 +151,7 @@ Create the isolated Python environment and install dependencies:
 
 ```powershell
 & "$env:USERPROFILE\.local\bin\uv.exe" venv --python 3.12 .venv-camera
-& "$env:USERPROFILE\.local\bin\uv.exe" pip install --python .venv-camera/Scripts/python.exe -r tests/CameraOCR_Test/picocamera/requirements.txt
+& "$env:USERPROFILE\.local\bin\uv.exe" pip install --python .venv-camera/Scripts/python.exe -r laptop/ocr/requirements.txt
 ```
 
 The environment creation may download Python. No global Python packages are
@@ -160,7 +160,7 @@ required. The environment and dependencies may already be installed from setup.
 After the Pico restarts and electrical checks are complete:
 
 ```powershell
-& .\.venv-camera\Scripts\python.exe tests/CameraOCR_Test/picocamera/receive.py --port COM3 --output build/picocamera.png
+& .\.venv-camera\Scripts\python.exe laptop/ocr/ocr.py --port COM3 --output picocamera.png
 ```
 
 The receiver waits for the wiring-check banner and sends `c` to initialize and
@@ -318,14 +318,14 @@ setup. The 160x120 working UF2 is retained locally at
 ## Historical internal-pattern isolation test (superseded by QVGA v5)
 
 The latest owner scene is still unusable. Instead of further focus/exposure
-guesses, `receive.py --color-bars` now sends `t` at the startup prompt; the
+guesses, `ocr.py --color-bars` now sends `t` at the startup prompt; the
 firmware originally called the library's `sensor_t.set_colorbar` function. It prints
 `MODE internal sensor color bars` to distinguish the result from a photo.
 This bypasses the optical scene to test the downstream data path; a clean
 pattern does not establish focus, full ISP tuning or arbitrary-scene quality.
 
 ```powershell
-& .\.venv-camera\Scripts\python.exe tests/CameraOCR_Test/picocamera/receive.py --port COM3 --color-bars --output build/picocamera-bars.png
+& .\.venv-camera\Scripts\python.exe laptop/ocr/ocr.py --port COM3 --color-bars --output picocamera-bars.png
 ```
 
 This requires the new UF2. CRC, exact length, dimensions and one-frame checks

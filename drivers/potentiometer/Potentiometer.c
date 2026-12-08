@@ -26,14 +26,15 @@ AppStatus potentiometer_read_percent(uint8_t *percent)
     {
         return APP_ERROR;
     }
+    *percent = 0;
 
 #ifdef PICO_ON_DEVICE
 
     adc_select_input(0);
 
     uint16_t raw = adc_read();
-
-    *percent = (raw * 100u) / 4095u;
+    if (raw > 4095u) { return APP_ERROR; }
+    *percent = (uint8_t)(((uint32_t)raw * 100u) / 4095u);
 
     return APP_OK;
 

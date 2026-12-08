@@ -8,6 +8,12 @@ void adc_gpio_init(unsigned pin) { adc_pin = pin; }
 void adc_select_input(unsigned input) { adc_input = input; }
 uint16_t adc_read(void) { return samples[sample_index++ % 80]; }
 void sleep_ms(uint32_t ms) { if (ms == 10 || ms == 60) { ++delays; } }
+static unsigned service_calls, cancel_after;
+static bool service(void *context) {
+    (void)context;
+    ++service_calls;
+    return service_calls < cancel_after;
+}
 static void feed(uint16_t raw) {
     sample_index = delays = 0;
     for (unsigned i = 0; i < 80; ++i) { samples[i] = raw; }
@@ -69,6 +75,14 @@ int main(void) {
     feed(4096);
     CHECK(water_level_capture_calibration_point(&captured)==APP_ERROR);
     CHECK(captured.minimum==0 && captured.center==0 && captured.maximum==0);
+    feed(1050);
+    service_calls = 0; cancel_after = 2;
+    CHECK(water_level_read_serviced(&level,service,NULL)==APP_NOT_READY && level==0 && sample_index==1);
+    CHECK(water_level_get_last_raw(&raw)==APP_NOT_READY && raw==0);
+    feed(1050); samples[0]=0; samples[4]=4095;
+    service_calls = 0; cancel_after = 1000;
+    CHECK(water_level_read_serviced(&level,service,NULL)==APP_OK && level==500 && sample_index==5);
+    CHECK(service_calls>=45 && water_level_get_last_raw(&raw)==APP_OK && raw==1050);
     feed(2222); CHECK(water_level_read_raw(&raw)==APP_OK && raw==2222 && sample_index==1);
     CHECK(water_level_init()==APP_OK);
     CHECK(water_level_is_calibrated());

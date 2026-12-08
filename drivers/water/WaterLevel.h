@@ -15,6 +15,12 @@ typedef struct {
 AppStatus water_level_set_calibration(const WaterLevelCalibrationPoint points[4]);
 void water_level_clear_calibration(void);
 bool water_level_is_calibrated(void);
+/* Convert a water-sensor raw ADC measurement with the active calibration.
+ * RFID targets are already calibrated and must not pass through this function.
+ * No ADC access, delay, filtering or change to last-raw diagnostics.
+ * APP_ERROR for NULL output or raw > 4095; APP_NOT_READY without calibration.
+ * Clears valid output on failure. Valid endpoint values clamp to 0..1000. */
+AppStatus water_level_from_raw(uint16_t raw, uint16_t *level);
 /* Capture 16 median-filtered measurements (~1.5 seconds) at one fixed depth.
  * Returns their observed range and median; does not apply calibration. */
 AppStatus water_level_capture_calibration_point(WaterLevelCalibrationPoint *point);
@@ -23,6 +29,11 @@ AppStatus water_level_capture_calibration_point(WaterLevelCalibrationPoint *poin
  * ADC samples 10 ms apart. Clears output on failure. Raw sample remains
  * available after an uncalibrated read so applications can diagnose/calibrate. */
 AppStatus water_level_read(uint16_t *level);
+/* Same five-sample median and calibration. Service safety inputs between
+ * conversions and during the existing sample spacing. False cancels with
+ * APP_NOT_READY and clears the output/last-raw validity. */
+AppStatus water_level_read_serviced(uint16_t *level,
+    bool (*service)(void *context), void *context);
 /* Unscaled, unfiltered ADC sample (0..4095), for wiring/calibration diagnostics. */
 AppStatus water_level_read_raw(uint16_t *raw);
 /* Median ADC sample used by the last successful water_level_read().

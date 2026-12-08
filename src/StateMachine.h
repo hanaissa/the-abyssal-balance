@@ -1,8 +1,67 @@
 #ifndef ABYSSAL_STATE_MACHINE_H
 #define ABYSSAL_STATE_MACHINE_H
 #include "AppEvents.h"
-typedef struct { SystemState state; uint16_t target_level; } StateMachine;
+#include "CameraTransport.h"
+#include "../camera_preview/response.h"
+typedef struct {
+    SystemState state;
+    uint16_t target_level; /* Calibrated 0..1000, never raw ADC counts. */
+    bool target_valid;
+    bool level_validated;
+    uint32_t session_id;
+    char recognized_text[33];
+    uint16_t current_level;
+    bool sensor_valid;
+    uint16_t submission_tolerance;
+    bool tolerance_configured;
+    PumpCommand manual_command; /* Existing potentiometer mapping; manual BALANCING only. */
+    bool started;
+    bool lcd_ready;
+    bool uv_ready;
+    bool reset_held;
+    bool submit_down; /* Raw Submit inhibits movement before debounce completes. */
+    bool controls_interrupted; /* Service callback cancelled blocking work. */
+    bool message_valid; /* Prevent normal refreshes from replacing state feedback. */
+    SystemState message_state;
+    CameraTransport transport;
+    ResponseLine reply_line;
+    uint32_t handshake_budget, transfer_budget, ocr_budget;
+    bool reward_configured;
+    bool reward_uv_on;
+    uint32_t uv_on_since; /* Timestamp for approved nonblocking UV settling. */
+    bool capture_ready;
+} StateMachine;
+
+/* Initialize once for this machine's lifetime. Restart gameplay with RESET,
+ * not init(), so delayed events cannot reuse a previous session token. */
 void state_machine_init(StateMachine *machine);
+/* No default tolerance is selected. Invalid configuration leaves it unchanged.
+ * Values are calibrated units, bounded by the complete 0..1000 level span.
+ * APP_NOT_READY while checking or after validation protects the accepted policy. */
+AppStatus state_machine_set_tolerance(StateMachine *machine, uint16_t tolerance);
+/* Explicit production budgets in microseconds, no defaults. Configure outside
+ * reward; zero and values above the unsigned elapsed half-range are rejected. */
+AppStatus state_machine_set_reward_budgets(StateMachine *machine,
+    uint32_t handshake, uint32_t transfer, uint32_t ocr);
+/* Approved readiness, signalled after UV is ON for the matching session.
+ * Coordinator polls its settling delay only when gameplay values are approved. */
+AppStatus state_machine_reward_ready(StateMachine *machine, uint32_t session_id);
+/* Startup and one input/display iteration. Only manual BALANCING may run pumps.
+ * UV is permitted only before reward capture; recovery draining remains OFF.
+ * Startup faults are latched; neither function performs recovery draining.
+ * Camera initializes shared I2C1 before LCD.
+ * Safety inputs are serviced during debounce, sampling and level writes.
+ * Individual SDK calls still block; no measured Reset latency is claimed. */
+void state_machine_start(StateMachine *machine);
+void state_machine_poll(StateMachine *machine);
+/* Guarded transition logic stops pumps on Submit, Reset, fault and state exit.
+ * It never starts pumps, UV, capture or USB.
+ * Submit requires a valid sensor snapshot and an explicitly configured
+ * tolerance. Check events must agree with that stored comparison snapshot.
+ * RESET_COMPLETE must follow approved recovery and Reset release; this module
+ * supplies no drain threshold, timing or automatic recovery completion.
+ * Fault is latched: fault clearance/reinitialization is a later integration
+ * step. Unlisted events are ignored. The caller initializes every event field. */
 void state_machine_update(StateMachine *machine, const AppEvent *event);
 SystemState state_machine_state(const StateMachine *machine);
 #endif

@@ -43,6 +43,7 @@ AppStatus pump_apply(PumpCommand command) {
             return APP_ERROR;
     }
 
+    /* NOT IN CURRICULUM: Stage 3 approved existing l298n_apply for manual BALANCING only. */
     status = l298n_apply(direction, speed_percent);
     if (status != APP_OK) {
         l298n_emergency_stop();
@@ -51,10 +52,12 @@ AppStatus pump_apply(PumpCommand command) {
 }
 
 AppStatus pump_start_fill(uint8_t speed_percent) {
+    /* NOT IN CURRICULUM: Stage 2 approved retained Pump.c compound literal; movement helpers are not called. */
     return pump_apply((PumpCommand){ PUMP_FILL, speed_percent });
 }
 
 AppStatus pump_start_drain(uint8_t speed_percent) {
+    /* NOT IN CURRICULUM: Stage 2 approved retained Pump.c compound literal; movement helpers are not called. */
     return pump_apply((PumpCommand){ PUMP_DRAIN, speed_percent });
 }
 
