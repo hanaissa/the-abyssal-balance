@@ -17,7 +17,7 @@ Each target produces `build/milestone2-pico/tests/<target>.uf2`.
 | Pump_Test | Pump_Test/bench.c | Physical fill/drain bench commands over USB |
 | LCDButtons_Test | LCDButtons_Test/main.c | LCD and physical buttons |
 | CameraOCR_Test | CameraOCR_Test/main.c | Exact copy of src/main.c: Camera -> OCR -> LCD |
-| UV_LED_Test | UV_LED_Test/main.c | Existing UV LED demonstration |
+| UV_LED_Test | UV_LED_Test/main.c | Press Submit for a one-second UV test pulse |
 
 Hardware programs use production drivers and existing configuration. They are
 not desktop CTest checks. Flash only the selected demonstration's UF2.

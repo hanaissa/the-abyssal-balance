@@ -320,9 +320,34 @@ class LaptopSessions(unittest.TestCase):
                 ocr.synchronize(port,S,R,time.monotonic()+1)
             self.assertEqual(len(port.writes),1)
 
+    def test_game_submission_starts_one_capture_without_keyboard_input(self):
+        port = ScriptedPort(b'REWARD1\n')
+        args = SimpleNamespace(port='MOCK', no_display=True, game=True)
+        serial = SimpleNamespace(Serial=lambda *a, **k: port)
+        cv2 = SimpleNamespace(error=RuntimeError)
+        wait_control = ocr.wait_control
+        reward_notices = 0
+
+        def wait_then_exit(stream, expected, deadline):
+            nonlocal reward_notices
+            if expected == b'REWARD1':
+                reward_notices += 1
+                if reward_notices == 2:
+                    raise KeyboardInterrupt
+            return wait_control(stream, expected, deadline)
+
+        with patch.object(ocr, 'wait_control', side_effect=wait_then_exit), \
+             patch.object(ocr, 'process_frame', return_value=('mock.png', 'ok', 'WATER')), \
+             patch('builtins.input', side_effect=AssertionError('Unexpected keyboard prompt')), \
+             contextlib.redirect_stdout(io.StringIO()), self.assertRaises(KeyboardInterrupt):
+            ocr.repeat_sessions(args, serial, cv2, None)
+        self.assertEqual(sum(line.startswith(b'C ') for line in port.writes), 1)
+        self.assertEqual(sum(line.startswith(b'OCR1|') for line in port.writes), 1)
+        self.assertTrue(port.closed)
+
     def test_two_successes_in_one_process_and_no_overwritten_captures(self):
         port=ScriptedPort()
-        args=SimpleNamespace(port='MOCK',no_display=True,byte_order='big',output=Path('scene.png'))
+        args=SimpleNamespace(port='MOCK',no_display=True,byte_order='big',output=Path('scene.png'),game=False)
         serial=SimpleNamespace(Serial=lambda *a,**k:port)
         import cv2
         import numpy as np
@@ -342,7 +367,7 @@ class LaptopSessions(unittest.TestCase):
     def test_failed_transfer_requires_new_authorization_and_reconnect(self):
         bad,good=ScriptedPort(corrupt=True),ScriptedPort()
         ports=iter([bad,good])
-        args=SimpleNamespace(port='MOCK',no_display=True,byte_order='big',output=None)
+        args=SimpleNamespace(port='MOCK',no_display=True,byte_order='big',output=None,game=False)
         serial=SimpleNamespace(Serial=lambda *a,**k:next(ports))
         import cv2
         import numpy as np

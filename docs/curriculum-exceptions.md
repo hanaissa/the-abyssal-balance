@@ -157,3 +157,23 @@ and the source of readiness must be approved before deploying this path on
 hardware. Current compiled defaults do not enable reward USB/UV automatically.
 Tests confirm two games only after externally supplied RESET_COMPLETE; they do
 not establish that releasing Reset physically drains or empties the tank.
+
+The existing startup, polling, and reward call sites now live in `src/main.c`.
+The recorded approvals continue to cover those same calls and purposes.
+
+## Reset draining and submission tolerance
+
+The owner approved reusing `pump_apply` and its existing L298N PWM path for
+Reset draining at 50% with a 10-second safety cutoff as bench settings. The
+application commands drain only and stops at calibrated empty, on timeout, or
+on a fault. The owner also selected the existing 10-unit tolerance and a
+camera reward only for a correct level. The successful reward retains UV until
+Reset, with output shutdown on a fault or read failure. Production UV and
+camera timing were initially left unconfigured pending hardware validation.
+
+The owner confirmed the emitter is enclosed and requested UV shutdown when the
+OCR result is displayed. The initial bench setting uses 100 ms of settling
+and a 10-second total UV window, serviced between existing driver calls. The
+game announces a correct submission with an allowlisted printf notice so the
+laptop can start the existing acknowledged transport. Frame and OCR reply
+formats and existing scoped USB calls are preserved.

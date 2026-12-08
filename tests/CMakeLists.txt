@@ -50,6 +50,7 @@ if(NOT ABYSSAL_USE_PICO_SDK)
         ${CMAKE_SOURCE_DIR}/drivers/display ${CMAKE_SOURCE_DIR}/drivers/motor
         ${CMAKE_SOURCE_DIR}/drivers/uv)
     add_executable(Stage2Integration_Test Integration_Test/test_coordinator.c Integration_Test/mock_drivers.c
+        ${CMAKE_SOURCE_DIR}/src/main.c
         ${CMAKE_SOURCE_DIR}/drivers/camera/CameraTransport.c
         ${CMAKE_SOURCE_DIR}/camera_preview/response.c
         ${CMAKE_SOURCE_DIR}/src/StateMachine.c
@@ -57,7 +58,7 @@ if(NOT ABYSSAL_USE_PICO_SDK)
         ${CMAKE_SOURCE_DIR}/drivers/potentiometer/Potentiometer.c
         ${CMAKE_SOURCE_DIR}/drivers/buttons/Buttons.c
         ${CMAKE_SOURCE_DIR}/drivers/uv/UV_LED.c)
-    target_compile_definitions(Stage2Integration_Test PRIVATE PICO_ON_DEVICE=1)
+    target_compile_definitions(Stage2Integration_Test PRIVATE PICO_ON_DEVICE=1 ABYSSAL_COORDINATOR_TEST=1)
     target_include_directories(Stage2Integration_Test PRIVATE
         Integration_Test/mock_sdk WaterLevel_Test/mock_sdk
         ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src

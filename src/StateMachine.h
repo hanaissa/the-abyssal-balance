@@ -19,6 +19,8 @@ typedef struct {
     bool lcd_ready;
     bool uv_ready;
     bool reset_held;
+    bool reset_timer_started;
+    uint32_t reset_started_at;
     bool submit_down; /* Raw Submit inhibits movement before debounce completes. */
     bool controls_interrupted; /* Service callback cancelled blocking work. */
     bool message_valid; /* Prevent normal refreshes from replacing state feedback. */
@@ -27,6 +29,9 @@ typedef struct {
     ResponseLine reply_line;
     uint32_t handshake_budget, transfer_budget, ocr_budget;
     bool reward_configured;
+    bool reward_wait_started;
+    uint32_t reward_wait_since;
+    bool reward_announced;
     bool reward_uv_on;
     uint32_t uv_on_since; /* Timestamp for approved nonblocking UV settling. */
     bool capture_ready;
@@ -46,20 +51,22 @@ AppStatus state_machine_set_reward_budgets(StateMachine *machine,
 /* Approved readiness, signalled after UV is ON for the matching session.
  * Coordinator polls its settling delay only when gameplay values are approved. */
 AppStatus state_machine_reward_ready(StateMachine *machine, uint32_t session_id);
-/* Startup and one input/display iteration. Only manual BALANCING may run pumps.
- * UV is permitted only before reward capture; recovery draining remains OFF.
- * Startup faults are latched; neither function performs recovery draining.
+/* Implemented in main.c. BALANCING permits manual pump commands.
+ * RESETTING permits bounded draining only. Startup faults are latched.
+ * A configured reward turns UV off after displaying the text or on Reset/fault.
  * Camera initializes shared I2C1 before LCD.
  * Safety inputs are serviced during debounce, sampling and level writes.
  * Individual SDK calls still block; no measured Reset latency is claimed. */
 void state_machine_start(StateMachine *machine);
 void state_machine_poll(StateMachine *machine);
+/* Shared shutdown paths used by the transition rules and the game loop. */
+AppStatus state_machine_stop_outputs(StateMachine *machine);
+void state_machine_enter_fault(StateMachine *machine);
 /* Guarded transition logic stops pumps on Submit, Reset, fault and state exit.
  * It never starts pumps, UV, capture or USB.
  * Submit requires a valid sensor snapshot and an explicitly configured
  * tolerance. Check events must agree with that stored comparison snapshot.
- * RESET_COMPLETE must follow approved recovery and Reset release; this module
- * supplies no drain threshold, timing or automatic recovery completion.
+ * The game loop issues RESET_COMPLETE on a calibrated empty reading after Reset release.
  * Fault is latched: fault clearance/reinitialization is a later integration
  * step. Unlisted events are ignored. The caller initializes every event field. */
 void state_machine_update(StateMachine *machine, const AppEvent *event);

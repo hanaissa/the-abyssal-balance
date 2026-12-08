@@ -232,30 +232,37 @@ def process_frame(args, cv2, np, width, height, payload):
 
 
 def repeat_sessions(args, serial, cv2, np):
-    """One operator authorization per capture; errors never trigger a retry."""
+    """Wait for a correct game submission or an operator-authorized capture."""
     port = None
     previous = ('', '')
     try:
         while True:
-            try:
-                answer = input('Enter to authorize a NEW capture, or q to quit: ')
-            except EOFError:
-                break
-            if answer.strip().lower() == 'q':
-                break
-            if answer.strip():
-                continue
-            sync_id = secrets.token_hex(8).upper()
-            request_id = secrets.token_hex(8).upper()
-            if sync_id in previous or request_id in previous or sync_id == request_id:
-                print('Random ID collision; authorize a new session to continue.')
-                continue
-            previous = (sync_id, request_id)
+            if not args.game:
+                try:
+                    answer = input('Enter to authorize a NEW capture, or q to quit: ')
+                except EOFError:
+                    break
+                if answer.strip().lower() == 'q':
+                    break
+                if answer.strip():
+                    continue
             try:
                 if port is None:
-                    # Retain existing standalone serial settings; no production deadline.
                     port = serial.Serial(args.port, 115200, timeout=60, write_timeout=3)
                     port.dtr = True
+                    if args.game:
+                        print('Waiting for a correct submission on the Pico.')
+                if args.game:
+                    try:
+                        wait_control(port, b'REWARD1', time.monotonic() + 60)
+                    except TimeoutError:
+                        continue
+                sync_id = secrets.token_hex(8).upper()
+                request_id = secrets.token_hex(8).upper()
+                if sync_id in previous or request_id in previous or sync_id == request_id:
+                    print('Random ID collision; start a new round or authorize another capture.')
+                    continue
+                previous = (sync_id, request_id)
                 deadline = time.monotonic()+120
                 synchronize(port, sync_id, request_id, deadline)
                 width, height, payload = receive_frame(port, deadline)
@@ -289,11 +296,13 @@ def main():
     parser.add_argument('--byte-order', choices=('big', 'little'), default='big',
                         help='Default big; verify pixel alignment and colors using known objects')
     parser.add_argument('--no-display', action='store_true')
-    parser.add_argument('--repeat', action='store_true', help='Acknowledged sessions; authorize each capture interactively')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--repeat', action='store_true', help='Acknowledged sessions; authorize each capture interactively')
+    mode.add_argument('--game', action='store_true', help='Wait for correct Pico submissions and process their rewards')
     parser.add_argument('--color-bars', action='store_true', help='Capture the sensor internal pattern, not a photo')
     args = parser.parse_args()
-    if args.repeat and (args.image or args.generate is not None or args.color_bars):
-        parser.error("--repeat requires actual camera sessions, not offline images or color bars")
+    if (args.repeat or args.game) and (args.image or args.generate is not None or args.color_bars):
+        parser.error("--repeat and --game require live camera sessions")
     try:
         import serial
         import cv2
@@ -312,7 +321,7 @@ def main():
             status, text = recognize_text(bgr)
         else:
             print('Keep pump supply OFF. Verify shared I2C levels before using the LCD.')
-            if args.repeat:
+            if args.repeat or args.game:
                 return repeat_sessions(args,serial,cv2,np)
             request_id = None
             with serial.Serial(args.port, 115200, timeout=60, write_timeout=3) as port:

@@ -22,6 +22,16 @@ Live mode validates and saves the frame, opens its preview, and recognizes
 the same pixels. Press a key in the window after reading the console result.
 Use `--no-display` for live operation without the window.
 
+For the game firmware, close the serial monitor and run the laptop service
+before pressing Submit. Use the COM port assigned to your Pico.
+
+```powershell
+& .\.venv-camera\Scripts\python.exe laptop/ocr/ocr.py --game --port COM3 --no-display
+```
+
+A correct submission starts the existing camera handshake and returns the OCR
+text to the Pico automatically. Reset on the Pico starts the next round.
+
 `recognize_text` converts the complete frame to grayscale and calls Tesseract
 in sparse-text mode (PSM 11). It joins recognized words with single spaces, keeps
 their capitalization, and returns a status and the full text. Exit code 0

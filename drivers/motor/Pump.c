@@ -43,7 +43,7 @@ AppStatus pump_apply(PumpCommand command) {
             return APP_ERROR;
     }
 
-    /* NOT IN CURRICULUM: Stage 3 approved existing l298n_apply for manual BALANCING only. */
+    /* NOT IN CURRICULUM: approved existing l298n_apply for manual balancing and bounded Reset draining. */
     status = l298n_apply(direction, speed_percent);
     if (status != APP_OK) {
         l298n_emergency_stop();

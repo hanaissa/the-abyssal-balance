@@ -29,10 +29,10 @@ int main(void)
             continue;
         }
         if (!announced) {
-            puts("Pump bench: f/d = fill/drain at 50%, F/D = 100%, s = stop.");
-            puts("Each command gives a 500 ms test pulse. Start with motor supply off.");
-            puts("GP8 = fill ENA, GP9 = drain ENB. External 12 V motor supply.");
-            puts("Messages report software requests, not measured pump operation.");
+            printf("Pump bench: f/d = fill/drain at 50%%, F/D = 100%%, s = stop.\n");
+            printf("Each command gives a 500 ms test pulse. Start with motor supply off.\n");
+            printf("GP8 = fill ENA, GP9 = drain ENB. External 12 V motor supply.\n");
+            printf("Messages report software requests, not measured pump operation.\n");
             announced = true;
         }
 
@@ -40,8 +40,8 @@ int main(void)
         if (running && (key == 's' || time_reached(stop_at))) {
             pump_stop();
             running = false;
-            puts(key == 's' ? "STOP requested; both enables off." :
-                             "Pulse complete; both enables off.");
+            printf("%s\n", key == 's' ? "STOP requested; both enables off." :
+                                       "Pulse complete; both enables off.");
             continue;
         }
         if (running) {
@@ -60,7 +60,7 @@ int main(void)
                 break;
             case 's':
                 pump_stop();
-                puts("STOP requested; both enables off.");
+                printf("STOP requested; both enables off.\n");
                 continue;
             default:
                 continue;
@@ -76,7 +76,7 @@ int main(void)
                                                    pump_start_drain(speed);
         if (status != APP_OK) {
             pump_stop();
-            puts("Pump command failed. Both enables are off.");
+            printf("Pump command failed. Both enables are off.\n");
             continue;
         }
         running = true;
