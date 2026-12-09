@@ -15,10 +15,12 @@
 #include "pico/stdio_usb.h"
 #endif
 
+/* Calibrated level bounds and existing pump settings. */
 enum {
     EMPTY_LEVEL = 0,
     FULL_LEVEL = 1000,
     RESET_DRAIN_PERCENT = 50,
+    /* All timing values below are microseconds; keep measured tuning unchanged. */
     RESET_TIMEOUT_US = 10000000,
     REWARD_LAPTOP_WAIT_US = 15000000,
     REWARD_HANDSHAKE_US = 2000000,
@@ -127,6 +129,8 @@ static void application_fault(StateMachine *machine, const char *message) {
     }
 }
 
+/* Hardware initialization: safe outputs first; camera owns the shared I2C bus
+ * and must initialize it before the LCD attaches. */
 void state_machine_start(StateMachine *machine) {
     if (machine == NULL || machine->started || machine->state != STATE_WAITING_FOR_RFID ||
         machine->target_valid) { return; }
@@ -543,16 +547,20 @@ static void poll_read_retry(StateMachine *machine) {
 void state_machine_poll(StateMachine *machine) {
     if (machine == NULL) { return; }
     machine->controls_interrupted = false;
+    /* Drain states service their own Reset, sensor and timeout protections. */
+    switch (machine->state) {
 #ifdef PICO_ON_DEVICE
-    if (machine->state == STATE_RESETTING && machine->started) {
-        poll_reset_drain(machine);
-        return;
-    }
-    if (machine->state == STATE_FAILURE_RECOVERY && machine->started) {
-        poll_failure_penalty(machine);
-        return;
-    }
+        case STATE_RESETTING:
+            if (machine->started) { poll_reset_drain(machine); return; }
+            break;
+        case STATE_FAILURE_RECOVERY:
+            if (machine->started) { poll_failure_penalty(machine); return; }
+            break;
 #endif
+        default:
+            break;
+    }
+    /* Common output interlocks and input validation precede gameplay work. */
     if (machine->state != STATE_BALANCING && machine->state != STATE_REWARD_SEQUENCE &&
         state_machine_stop_outputs(machine) != APP_OK) {
         application_fault(machine, "Output stop err"); return;
@@ -568,13 +576,16 @@ void state_machine_poll(StateMachine *machine) {
     }
     if (machine->state == STATE_BALANCING && !machine->sensor_valid &&
         state_machine_stop_outputs(machine) != APP_OK) { application_fault(machine, "Output stop err"); return; }
-    if (machine->state == STATE_REWARD_SEQUENCE) {
+    switch (machine->state) {
+    case STATE_REWARD_SEQUENCE:
         /* NOT IN CURRICULUM: approved pump_stop OFF-only path during reward. */
         pump_stop();
         if (reset_requested(machine, false)) { return; }
         if (show_state_message(machine) != APP_OK) { application_fault(machine, "LCD write error"); return; }
         reward_poll(machine);
         return;
+    default:
+        break;
     }
     if (reset_requested(machine, false)) { return; }
     if (!service_controls(machine)) { (void)finish_interruption(machine); return; }
@@ -587,15 +598,37 @@ void state_machine_poll(StateMachine *machine) {
         application_fault(machine, "LCD write error"); return;
     }
     if (reset_requested(machine, false)) { return; }
-#ifdef PICO_ON_DEVICE
-    if (machine->state == STATE_READ_FAILED) {
-        poll_read_retry(machine);
-        return;
-    }
-#endif
     bool balancing_at_entry = machine->state == STATE_BALANCING;
-    if (machine->state == STATE_WAITING_FOR_RFID) { read_card(machine); }
-    if (machine->state != STATE_BALANCING) { return; }
+    switch (machine->state) {
+        case STATE_WAITING_FOR_RFID:
+            read_card(machine);
+            /* Preserve immediate sampling after an accepted card, but never
+             * submit using the button event from before that card was read. */
+            if (machine->state != STATE_BALANCING) { return; }
+            break;
+        case STATE_BALANCING:
+            break;
+        case STATE_READ_FAILED:
+#ifdef PICO_ON_DEVICE
+            poll_read_retry(machine);
+#endif
+            return;
+        case STATE_CHECKING:
+            /* submit_level completes this transition synchronously, with
+             * outputs stopped and the submitted sensor snapshot preserved. */
+            return;
+        case STATE_TEXT_DISPLAYED:
+            /* Keep the captured text visible until Reset. */
+            return;
+        case STATE_RESETTING:
+        case STATE_FAILURE_RECOVERY:
+        case STATE_REWARD_SEQUENCE:
+        case STATE_FAULT:
+        default:
+            return;
+    }
+    /* BALANCING: sample water and knob, enforce limits, handle Submit,
+     * refresh the LCD, then apply the permitted manual pump command. */
     uint16_t level = 0;
     AppStatus water_status = water_level_read_serviced(&level, service_controls, machine);
     if (finish_interruption(machine)) { return; }
