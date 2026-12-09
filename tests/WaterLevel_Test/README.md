@@ -42,8 +42,9 @@ edges. Values below/above the calibrated endpoints clamp to 0/1000. This is an
 empirical mapping, not proof of depth accuracy or future repeatability. Values
 within a recorded band cannot distinguish finer depths inside that band.
 Custom calibration is RAM-only; reboot restores the owner-selected defaults. No card is rewritten.
-The demo interprets the card's stored numeric value as a 0..1000 target, while
-the legacy RFID record/API still labels its numeric payload as raw ADC units.
+The card stores a calibrated 0..1000 target directly. The provisioned values
+500, 750 and 1000 must not be passed through ADC calibration. Only the sensor's
+raw measurements are converted, using the current provisional anchors.
 
 ## Build and operate
 

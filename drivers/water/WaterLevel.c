@@ -60,6 +60,15 @@ static uint16_t scale_raw(uint16_t raw) {
     return 1000;
 }
 
+AppStatus water_level_from_raw(uint16_t raw, uint16_t *level) {
+    if (level == NULL) { return APP_ERROR; }
+    *level = 0;
+    if (raw > 4095u) { return APP_ERROR; }
+    if (!calibrated) { return APP_NOT_READY; }
+    *level = scale_raw(raw);
+    return APP_OK;
+}
+
 AppStatus water_level_init(void)
 {
     initialized = false;
@@ -96,11 +105,13 @@ AppStatus water_level_read_raw(uint16_t *level)
 #endif
 }
 
-static AppStatus read_filtered_raw(uint16_t *raw) {
+static AppStatus read_filtered_raw(uint16_t *raw,
+    bool (*service)(void *context), void *context) {
     last_raw_valid = false;
     *raw = 0;
     uint16_t samples[5];
     for (unsigned i = 0; i < 5; ++i) {
+        if (service != NULL && !service(context)) { return APP_NOT_READY; }
         AppStatus status = water_level_read_raw(&samples[i]);
         if (status != APP_OK) { return status; }
         unsigned j = i;
@@ -111,7 +122,16 @@ static AppStatus read_filtered_raw(uint16_t *raw) {
             --j;
         }
 #ifdef PICO_ON_DEVICE
-        if (i + 1 < 5) { sleep_ms(10); }
+        if (i + 1 < 5) {
+            if (service == NULL) {
+                sleep_ms(10);
+            } else {
+                for (unsigned delay = 0; delay < 10; ++delay) {
+                    if (!service(context)) { return APP_NOT_READY; }
+                    sleep_ms(1);
+                }
+            }
+        }
 #endif
     }
     last_raw = samples[2];
@@ -120,15 +140,18 @@ static AppStatus read_filtered_raw(uint16_t *raw) {
     return APP_OK;
 }
 
-AppStatus water_level_read(uint16_t *level) {
+AppStatus water_level_read_serviced(uint16_t *level,
+    bool (*service)(void *context), void *context) {
     if (!level) { last_raw_valid = false; return APP_ERROR; }
     *level = 0;
     uint16_t raw;
-    AppStatus status = read_filtered_raw(&raw);
+    AppStatus status = read_filtered_raw(&raw, service, context);
     if (status != APP_OK) { return status; }
-    if (!calibrated) { return APP_NOT_READY; }
-    *level = scale_raw(raw);
-    return APP_OK;
+    return water_level_from_raw(raw, level);
+}
+
+AppStatus water_level_read(uint16_t *level) {
+    return water_level_read_serviced(level, NULL, NULL);
 }
 
 AppStatus water_level_capture_calibration_point(WaterLevelCalibrationPoint *point) {
@@ -136,7 +159,7 @@ AppStatus water_level_capture_calibration_point(WaterLevelCalibrationPoint *poin
     *point = (WaterLevelCalibrationPoint){0};
     uint16_t values[16];
     for (unsigned i = 0; i < 16; ++i) {
-        AppStatus status = read_filtered_raw(&values[i]);
+        AppStatus status = read_filtered_raw(&values[i], NULL, NULL);
         if (status != APP_OK) { return status; }
         unsigned j = i;
         while (j && values[j] < values[j - 1]) {

@@ -44,19 +44,19 @@ application's shared GPIO callback. Camera deinit preserves the shared I2C bus.
 
 ## Optional USB preview
 
-The preview and receiver now live in `tools/camera/`, independently of tests.
+The preview firmware lives in `camera_preview/` and the receiver in `laptop/ocr/`, independently of tests.
 From a configured Pico root build:
 
 ```powershell
 cmake -S . -B build/pico-check -DABYSSAL_BUILD_CAMERA_PREVIEW=ON
 cmake --build build/pico-check --target Camera_Preview
-& .\.venv-camera\Scripts\python.exe tools/camera/receive.py --port COM3 --output build/camera.png
+& .\.venv-camera\Scripts\python.exe laptop/ocr/ocr.py --port COM3 --output camera.png
 ```
 
 Flash `build/pico-check/Camera_Preview.uf2` before receiving. Keep pump supply
 off for camera-only verification. The receiver accepts `--no-display` and
 `--color-bars`. Reconnect USB normally between runs. A separate standalone
-SDK project is also available at `tools/camera/CMakeLists.txt`.
+SDK project is also available at `camera_preview/CMakeLists.txt`.
 
 ## Evidence and limits
 

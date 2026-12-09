@@ -35,12 +35,5 @@ the protocol in `drivers/rfid/RC522.c`:
 - Declare the already-implemented `PICC_GetType()` in the public header for
   the production driver's read-only card-identification metadata.
 
-The simplified wrapper only initializes, polls and reads block 4. It no longer
-calls `MIFARE_Write()`, card-type metadata or dump functions. Optional writing,
-UID-changing and value-operation code remains in the vendored source but is
-not called by the wrapper. Builds require no network fetch.
-
-The existing RFID communication dependency was explicitly approved on
-6 December 2026; see `docs/curriculum-exceptions.md` at the repository root.
-Active foreign calls and retained transport constructs carry
-`NOT IN CURRICULUM` annotations. These comments do not approve optional APIs.
+The library contains optional card-memory write functions. The project wrapper
+and UID demonstration do not call any of them. Builds require no network fetch.

@@ -1,0 +1,978 @@
+#include <stddef.h>
+#include <stdio.h>
+#include "StateMachine.h"
+#include "WaterLevel.h"
+#include "mock_drivers.h"
+/* NOT IN CURRICULUM: test existing approved CRC against real production reply validation. */
+#include "../../camera_preview/crc32.h"
+
+static unsigned checks, failures;
+
+static void check(bool condition, const char *message) {
+    ++checks;
+    if (!condition) { ++failures; printf("FAIL: %s\n", message); }
+}
+
+static bool starts_with(const char *text, const char *prefix) {
+    unsigned i = 0;
+    while (prefix[i] != '\0') {
+        if (text[i] != prefix[i]) { return false; }
+        ++i;
+    }
+    return true;
+}
+
+static bool row_equals(const char row[17], const char *text) {
+    unsigned i = 0;
+    while (i < 16 && text[i] != '\0') {
+        if (row[i] != text[i]) { return false; }
+        ++i;
+    }
+    while (i < 16) {
+        if (row[i] != ' ') { return false; }
+        ++i;
+    }
+    return row[16] == '\0';
+}
+
+static void outputs_off(void) {
+    MockHardware *hardware = mock_hardware();
+    check(!hardware->pump_active, "pumps are OFF in neutral and non-balancing states");
+    check(!hardware->uv_on && hardware->uv_on_calls == 0,
+          "UV is initialized inactive and never enabled");
+}
+
+static void boot(StateMachine *machine) {
+    mock_hardware_reset();
+    state_machine_init(machine);
+    state_machine_start(machine);
+    MockHardware *hardware = mock_hardware();
+    check(machine->started && machine->state == STATE_WAITING_FOR_RFID,
+          "coordinator initializes and waits for a card");
+    check(hardware->pump_inits == 1 && hardware->stops > 0 && hardware->lcd_inits == 1,
+          "startup initializes stopped outputs and LCD");
+    check(machine->tolerance_configured && machine->submission_tolerance == 10,
+          "startup uses the approved 10-unit submission tolerance");
+    check(hardware->water_reads == 0 && hardware->pot_reads == 0,
+          "startup does not invent sensor readings");
+    state_machine_start(machine);
+    check(hardware->pump_inits == 1 && hardware->lcd_inits == 1, "startup is idempotent");
+    outputs_off();
+}
+
+static void tap(StateMachine *machine, uint16_t target, uint16_t raw) {
+    MockHardware *hardware = mock_hardware();
+    hardware->card_status = APP_OK;
+    hardware->target_status = APP_OK;
+    hardware->target = target;
+    hardware->water_raw = raw;
+    state_machine_poll(machine);
+}
+
+static void press_submit(StateMachine *machine) {
+    MockHardware *hardware = mock_hardware();
+    hardware->submit = false;
+    state_machine_poll(machine);
+    hardware->submit = true;
+    state_machine_poll(machine);
+}
+
+static void test_targets_and_knob(void) {
+    const uint16_t targets[] = {500,750,1000};
+    const uint16_t samples[] = {1850,2000,2100};
+    for (unsigned i = 0; i < 3; ++i) {
+        StateMachine machine;
+        boot(&machine);
+        MockHardware *hardware = mock_hardware();
+        tap(&machine, targets[i], samples[i]);
+        check(machine.state == STATE_BALANCING && machine.target_valid &&
+              machine.target_level == targets[i], "card target remains 500/750/1000 without ADC conversion");
+        check(machine.sensor_valid && machine.current_level == targets[i] &&
+              hardware->displayed_target == targets[i] && hardware->displayed_current == targets[i],
+              "LCD receives calibrated current and unchanged card target");
+        check(hardware->water_reads == 5 && hardware->pot_reads == 1,
+              "real sensor and knob drivers select their separate ADC channels");
+        machine.tolerance_configured = false;
+        hardware->submit = true;
+        state_machine_poll(&machine);
+        check(machine.state == STATE_BALANCING && !machine.tolerance_configured &&
+              starts_with(hardware->first, "Target:") && starts_with(hardware->second, "Current:"),
+              "unconfigured tolerance skips Submit and retains the balancing display");
+        hardware->submit = false;
+        state_machine_poll(&machine);
+        check(state_machine_set_tolerance(&machine, 0) == APP_OK,
+              "synthetic exact-match tolerance is explicitly configured by the test");
+        hardware->water_raw = 1850;
+        hardware->pot_raw = 0;
+        state_machine_poll(&machine);
+        check(machine.manual_command.direction == PUMP_DRAIN && machine.manual_command.speed_percent == 100,
+              "existing potentiometer mapping reports drain at the low endpoint");
+        hardware->pot_raw = 4095;
+        state_machine_poll(&machine);
+        check(machine.manual_command.direction == PUMP_FILL && machine.manual_command.speed_percent == 100,
+              "existing potentiometer mapping reports fill at the high endpoint");
+        hardware->pot_raw = 2048;
+        state_machine_poll(&machine);
+        check(machine.manual_command.direction == PUMP_STOP && machine.manual_command.speed_percent == 0,
+              "existing potentiometer neutral band reports stop");
+        unsigned reads = hardware->target_reads;
+        hardware->card_status = APP_OK;
+        hardware->target = 123;
+        state_machine_poll(&machine);
+        check(hardware->target_reads == reads && machine.target_level == targets[i],
+              "repeated cards cannot overwrite an active balancing session");
+        hardware->water_raw = samples[i];
+        press_submit(&machine);
+        check(machine.state == STATE_REWARD_SEQUENCE && machine.level_validated,
+              "valid target and calibrated reading can pass an explicitly configured comparison");
+        state_machine_poll(&machine);
+        outputs_off();
+    }
+}
+
+static void test_invalid_cards_and_initialization(void) {
+    const AppStatus target_statuses[] = {APP_NOT_READY,APP_UNSUPPORTED,APP_OK};
+    for (unsigned i = 0; i < 3; ++i) {
+        StateMachine machine;
+        boot(&machine);
+        MockHardware *hardware = mock_hardware();
+        hardware->card_status = APP_OK;
+        hardware->target_status = target_statuses[i];
+        hardware->target = 1001;
+        state_machine_poll(&machine);
+        check(machine.state == STATE_WAITING_FOR_RFID && !machine.target_valid &&
+              hardware->water_reads == 0 && starts_with(hardware->first,"Invalid card"),
+              "malformed, unsupported and out-of-range cards cannot start balancing");
+        tap(&machine, 500, 1850);
+        check(machine.state == STATE_BALANCING, "a later valid card works after rejection");
+        outputs_off();
+    }
+    for (unsigned i = 0; i < 3; ++i) {
+        mock_hardware_reset();
+        MockHardware *hardware = mock_hardware();
+        if (i == 0) { hardware->pump_init_status = APP_ERROR; }
+        if (i == 1) { hardware->rfid_init_status = APP_ERROR; }
+        if (i == 2) { hardware->lcd_init_status = APP_ERROR; }
+        StateMachine machine;
+        state_machine_init(&machine);
+        state_machine_start(&machine);
+        check(machine.state == STATE_FAULT && !machine.started,
+              "required initialization failure enters a safe fault");
+        state_machine_poll(&machine);
+        outputs_off();
+    }
+}
+
+static void test_failures(void) {
+    for (unsigned i = 0; i < 4; ++i) {
+        StateMachine machine;
+        boot(&machine);
+        tap(&machine,750,2000);
+        check(state_machine_set_tolerance(&machine,0) == APP_OK,"explicit synthetic tolerance");
+        MockHardware *hardware = mock_hardware();
+        hardware->submit = true;
+        if (i == 0) { hardware->water_raw = 4096; }
+        if (i == 1) { water_level_clear_calibration(); }
+        if (i == 2) { hardware->pot_raw = 4096; }
+        if (i == 3) { hardware->lcd_write_status = APP_ERROR; }
+        unsigned stops = hardware->stops;
+        state_machine_poll(&machine);
+        check(machine.state == STATE_FAULT && !machine.target_valid && !machine.sensor_valid &&
+              !machine.level_validated, "sensor/calibration/knob/LCD failure cannot produce successful submission");
+        check(i == 3 ? (!machine.lcd_ready && !hardware->pump_active) : hardware->stops_at_last_display > stops,
+              "fault reporting stops outputs and never retries a failed LCD");
+        hardware->reset = true;
+        state_machine_poll(&machine);
+        check(machine.state == STATE_FAULT, "Reset cannot clear a latched hardware fault");
+        outputs_off();
+    }
+    for (unsigned i = 0; i < 2; ++i) {
+        StateMachine machine;
+        boot(&machine);
+        MockHardware *hardware = mock_hardware();
+        if (i == 0) { hardware->card_status = APP_ERROR; hardware->reset_during_card = true; }
+        else { hardware->card_status = APP_OK; hardware->target_status = APP_ERROR; hardware->reset_during_target = true; }
+        state_machine_poll(&machine);
+        check(machine.state == STATE_FAULT, "RFID fault wins simultaneous Reset");
+        outputs_off();
+    }
+}
+
+static void test_reset_and_sessions(void) {
+    StateMachine machine;
+    boot(&machine);
+    MockHardware *hardware = mock_hardware();
+    hardware->card_status = APP_OK;
+    hardware->submit = hardware->reset = true;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_RESETTING && hardware->card_polls == 0 && !machine.target_valid,
+          "Reset precedes both Submit and card polling");
+    unsigned messages = hardware->message_writes;
+    for (unsigned i = 0; i < 4; ++i) { state_machine_poll(&machine); }
+    check(hardware->message_writes == messages, "held Reset does not repeat transitions/messages");
+    hardware->submit = hardware->reset = false;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_RESETTING, "Reset release does not fabricate drain completion");
+
+    for (unsigned i = 0; i < 4; ++i) {
+        boot(&machine);
+        hardware = mock_hardware();
+        if (i < 2) {
+            hardware->card_status = APP_OK;
+            hardware->target = 500;
+            hardware->reset_during_card = i == 0;
+            hardware->reset_during_target = i == 1;
+        } else {
+            tap(&machine,500,1850);
+            check(state_machine_set_tolerance(&machine,0) == APP_OK,"explicit reset test policy");
+            hardware->submit = true;
+            hardware->reset_during_water = i == 2;
+            hardware->reset_during_lcd = i == 3;
+        }
+        state_machine_poll(&machine);
+        check(machine.state == STATE_RESETTING && !machine.target_valid && !machine.level_validated,
+              "Reset observed during driver work cancels the ordinary event");
+        outputs_off();
+    }
+
+    boot(&machine);
+    tap(&machine,750,1850);
+    hardware = mock_hardware();
+    check(state_machine_set_tolerance(&machine,0) == APP_OK,"explicit failure test policy");
+    press_submit(&machine);
+    check(machine.state == STATE_FAILURE_RECOVERY && !machine.level_validated,
+          "mismatch enters recovery without operating a pump");
+    state_machine_poll(&machine);
+    check(machine.state == STATE_FAILURE_RECOVERY,"penalty lasts until its time has elapsed");
+    uint32_t old_session = machine.session_id;
+    hardware->reset = true;
+    state_machine_poll(&machine);
+    hardware->reset = hardware->submit = false;
+    state_machine_poll(&machine);
+    /* Model externally verified recovery/release; no physical drain is implied. */
+    AppEvent complete = {APP_EVENT_RESET_COMPLETE,0,NULL,0,false,false,false,0};
+    state_machine_update(&machine,&complete);
+    tap(&machine,1000,2100);
+    check(machine.state == STATE_BALANCING && machine.session_id != old_session &&
+          machine.current_level == 1000, "two games can run without reinitializing the Pico");
+    outputs_off();
+
+    boot(&machine);
+    hardware = mock_hardware();
+    check(state_machine_set_tolerance(&machine,0) == APP_OK,"explicit held-button test policy");
+    hardware->submit = true;
+    tap(&machine,500,1850);
+    state_machine_poll(&machine);
+    check(machine.state == STATE_BALANCING,"Submit held before card load cannot auto-submit the new game");
+    press_submit(&machine);
+    check(machine.state == STATE_REWARD_SEQUENCE,"release and new Submit press can submit");
+    outputs_off();
+}
+
+static void test_lcd_feedback(void) {
+    StateMachine machine;
+    boot(&machine);
+    machine.tolerance_configured = false;
+    tap(&machine,750,2000);
+    MockHardware *hardware = mock_hardware();
+    press_submit(&machine);
+    check(machine.state == STATE_BALANCING && !machine.level_validated &&
+          starts_with(hardware->first,"Target:") && starts_with(hardware->second,"Current:"),
+          "missing tolerance keeps levels visible and never claims a submission result");
+    unsigned messages = hardware->message_writes, levels = hardware->level_writes;
+    hardware->water_raw = 1850;
+    for (unsigned i = 0; i < 5; ++i) { state_machine_poll(&machine); }
+    check(machine.current_level == 500 && hardware->message_writes == messages &&
+          hardware->level_writes == levels + 5 && hardware->displayed_target == 750 &&
+          hardware->displayed_current == 500 && !machine.level_validated &&
+          starts_with(hardware->first,"Target:") && starts_with(hardware->second,"Current:"),
+          "level updates continue with no configuration text or comparison result");
+    levels = hardware->level_writes;
+    check(state_machine_set_tolerance(&machine,0) == APP_OK,"explicit feedback test tolerance");
+    hardware->submit = false;
+    state_machine_poll(&machine);
+    check(hardware->level_writes == levels + 1 && hardware->displayed_target == 750 &&
+          hardware->displayed_current == 500 && starts_with(hardware->first,"Target:") &&
+          starts_with(hardware->second,"Current:"), "balancing level display continues after configuration");
+    hardware->water_raw = 2000;
+    hardware->submit = true;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_REWARD_SEQUENCE && machine.current_level == 750 &&
+          row_equals(hardware->first,"Level: 750") && row_equals(hardware->second,"Reading code..."),
+          "correct submission shows the submitted level reading (Project 3)");
+    messages = hardware->message_writes;
+    levels = hardware->level_writes;
+    for (unsigned i = 0; i < 20; ++i) { state_machine_poll(&machine); }
+    check(hardware->message_writes == messages && hardware->level_writes == levels &&
+          row_equals(hardware->second,"Reading code..."), "correct feedback survives ordinary polling");
+    hardware->reset = true;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_RESETTING && row_equals(hardware->first,"Resetting...") &&
+          row_equals(hardware->second,""), "Reset immediately replaces feedback and clears row two");
+    outputs_off();
+
+    boot(&machine);
+    tap(&machine,750,1850);
+    hardware = mock_hardware();
+    check(state_machine_set_tolerance(&machine,0) == APP_OK,"explicit mismatch test tolerance");
+    press_submit(&machine);
+    check(machine.state == STATE_FAILURE_RECOVERY && row_equals(hardware->first,"Level: 500") &&
+          row_equals(hardware->second,"Failed. Retry"), "incorrect submission shows level and failure");
+    messages = hardware->message_writes;
+    for (unsigned i = 0; i < 20; ++i) { state_machine_poll(&machine); }
+    check(machine.state == STATE_FAILURE_RECOVERY && hardware->message_writes == messages &&
+          row_equals(hardware->second,"Failed. Retry"),
+          "failure feedback is written once and stays during the penalty");
+    hardware->reset = true;
+    state_machine_poll(&machine);
+    check(row_equals(hardware->first,"Resetting...") && row_equals(hardware->second,""),
+          "Reset clears incorrect feedback");
+    outputs_off();
+
+    boot(&machine);
+    tap(&machine,500,1850);
+    hardware = mock_hardware();
+    check(state_machine_set_tolerance(&machine,0) == APP_OK,"explicit invalid-sensor test tolerance");
+    hardware->water_raw = 4096;
+    hardware->submit = true;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_FAULT && !machine.level_validated &&
+          row_equals(hardware->first,"Sensor error") && row_equals(hardware->second,""),
+          "invalid sensor data produces an error, never a submission result");
+    outputs_off();
+
+    boot(&machine);
+    tap(&machine,500,1850);
+    hardware = mock_hardware();
+    check(state_machine_set_tolerance(&machine,0) == APP_OK,"explicit simultaneous-button test tolerance");
+    hardware->submit = true;
+    hardware->reset_during_debounce = true;
+    hardware->reset_gpio_reads = 0;
+    unsigned water_reads = hardware->water_reads;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_RESETTING && !machine.level_validated &&
+          hardware->water_reads == water_reads && row_equals(hardware->first,"Resetting..."),
+          "debounced Reset survives release before the raw recheck and defeats Submit");
+    outputs_off();
+}
+
+static void test_ocr_display_policy(void) {
+    const char *texts[] = {"AbCd 0123456789Xyz 9876543210 AB", "aB 09"};
+    for (unsigned i = 0; i < 2; ++i) {
+        StateMachine machine;
+        boot(&machine);
+        tap(&machine,500,1850);
+        check(state_machine_set_tolerance(&machine,0) == APP_OK,"explicit OCR display test tolerance");
+        press_submit(&machine);
+        MockHardware *hardware = mock_hardware();
+        AppEvent ocr = {APP_EVENT_OCR_READY,0,texts[i],0,false,false,false,0};
+        state_machine_update(&machine,&ocr);
+        state_machine_poll(&machine);
+        check(machine.state == STATE_REWARD_SEQUENCE && row_equals(hardware->second,"Reading code..."),
+              "stale OCR cannot replace submission feedback");
+        ocr.session_id = machine.session_id;
+        state_machine_update(&machine,&ocr);
+        state_machine_poll(&machine);
+        if (i == 0) {
+            check(row_equals(hardware->first,"AbCd 0123456789X") &&
+                  row_equals(hardware->second,"yz 9876543210 AB"),
+                  "32-character OCR uses both rows with mixed case, digits, spaces and no labels");
+        } else {
+            check(row_equals(hardware->first,"Code Captured:") && row_equals(hardware->second,"aB 09"),
+                  "short OCR is shown as Code Captured: <text> (Project 3)");
+        }
+        unsigned messages = hardware->message_writes;
+        for (unsigned j = 0; j < 5; ++j) { state_machine_poll(&machine); }
+        check(hardware->message_writes == messages, "OCR text remains stable without scrolling/redraw");
+        hardware->reset = true;
+        state_machine_poll(&machine);
+        check(row_equals(hardware->first,"Resetting...") && row_equals(hardware->second,""),
+              "Reset replaces OCR and clears old text");
+        hardware->reset = hardware->submit = false;
+        state_machine_poll(&machine);
+        AppEvent complete = {APP_EVENT_RESET_COMPLETE,0,NULL,0,false,false,false,0};
+        state_machine_update(&machine,&complete);
+        state_machine_update(&machine,&ocr);
+        state_machine_poll(&machine);
+        check(machine.state == STATE_WAITING_FOR_RFID && row_equals(hardware->first,"Tap target card") &&
+              row_equals(hardware->second,""), "verified recovery returns to waiting without stale OCR");
+        outputs_off();
+    }
+}
+
+static void clear_trace(MockHardware *hardware) {
+    hardware->trace_count = 0;
+    hardware->trace[0] = '\0';
+}
+
+static bool stop_before(const MockHardware *hardware, char operation) {
+    bool stopped = false;
+    for (unsigned i = 0; i < hardware->trace_count; ++i) {
+        if (hardware->trace[i] == 'S') { stopped = true; }
+        if (hardware->trace[i] == operation) { return stopped; }
+    }
+    return false;
+}
+
+static void powered(StateMachine *machine, bool fill) {
+    boot(machine);
+    MockHardware *hardware = mock_hardware();
+    hardware->pot_raw = fill ? 4095 : 0;
+    tap(machine, 500, 1850);
+    check(machine->state == STATE_BALANCING && hardware->pump_active &&
+          hardware->fill_active == fill && hardware->drain_active != fill,
+          "valid target, sensor and knob authorize exactly one pump");
+    clear_trace(hardware);
+}
+
+static void test_pump_limits_and_reset(void) {
+    for (unsigned fill = 0; fill < 2; ++fill) {
+        StateMachine machine;
+        powered(&machine, fill != 0);
+        MockHardware *hardware = mock_hardware();
+        hardware->water_raw = fill ? 2100 : 41;
+        unsigned calls = hardware->movement_calls;
+        state_machine_poll(&machine);
+        check(!hardware->pump_active && hardware->movement_calls == calls,
+              "an active pump stops at its end limit");
+        hardware->pot_raw = fill ? 0 : 4095;
+        state_machine_poll(&machine);
+        check(hardware->pump_active && hardware->drain_active == (fill != 0),
+              "the opposite pump can move away from the end limit");
+    }
+
+    for (unsigned timeout = 0; timeout < 2; ++timeout) {
+        StateMachine machine;
+        powered(&machine, true);
+        MockHardware *hardware = mock_hardware();
+        hardware->reset = true;
+        state_machine_poll(&machine);
+        state_machine_poll(&machine);
+        check(machine.state == STATE_RESETTING && !hardware->pump_active,
+              "holding Reset keeps both pumps off");
+        hardware->reset = false;
+        state_machine_poll(&machine);
+        check(machine.state == STATE_RESETTING && hardware->drain_active && !hardware->fill_active,
+              "Reset release drains a nonempty tank");
+        if (timeout) { hardware->now += 10000000u; }
+        else { hardware->water_raw = 41; }
+        state_machine_poll(&machine);
+        check(!hardware->pump_active && machine.state == (timeout ? STATE_FAULT : STATE_WAITING_FOR_RFID),
+              "Reset stops at empty or faults at the drain cutoff");
+    }
+}
+
+static void test_manual_pump_safety(void) {
+    for (unsigned direction = 0; direction < 2; ++direction) {
+        StateMachine machine;
+        powered(&machine, direction != 0);
+        MockHardware *hardware = mock_hardware();
+        unsigned stops = hardware->stops;
+        for (unsigned i = 0; i < 3; ++i) { state_machine_poll(&machine); }
+        check(hardware->pump_active && hardware->stops == stops &&
+              hardware->active_water_reads > 0 && hardware->active_lcd_writes > 0 &&
+              hardware->active_sleeps > 0,
+              "unchanged commands remain powered through serviced work without OFF/ON pulses");
+        check(!hardware->uv_on && !(hardware->fill_active && hardware->drain_active),
+              "manual balancing never enables UV or both pumps");
+        check(state_machine_set_tolerance(&machine,0) == APP_OK,"explicit powered submit tolerance");
+        hardware->submit = true;
+        clear_trace(hardware);
+        state_machine_poll(&machine);
+        check(machine.state == STATE_REWARD_SEQUENCE && !hardware->pump_active &&
+              stop_before(hardware,'D') && stop_before(hardware,'W') && stop_before(hardware,'L'),
+              "Submit stops before debounce, fresh sampling and feedback for either direction");
+        unsigned calls = hardware->movement_calls;
+        for (unsigned i = 0; i < 3; ++i) { state_machine_poll(&machine); }
+        check(hardware->movement_calls == calls && !hardware->pump_active,
+              "reward/OCR wait cannot restart pumps");
+
+        powered(&machine, direction != 0);
+        hardware = mock_hardware();
+        hardware->submit = hardware->reset = true;
+        state_machine_poll(&machine);
+        check(machine.state == STATE_RESETTING && !hardware->pump_active &&
+              stop_before(hardware,'L') && hardware->trace[0] == 'S',
+              "Reset defeats Submit and stops before Reset feedback in either direction");
+    }
+    const uint16_t percentages[] = {44,45,55,56};
+    const PumpDirection expected[] = {PUMP_DRAIN,PUMP_STOP,PUMP_STOP,PUMP_FILL};
+    for (unsigned i = 0; i < 4; ++i) {
+        StateMachine machine;
+        boot(&machine);
+        MockHardware *hardware = mock_hardware();
+        hardware->pot_raw = (uint16_t)(((uint32_t)percentages[i] * 4095u + 99u) / 100u);
+        tap(&machine,500,1850);
+        check(hardware->applied.direction == expected[i] &&
+              !(hardware->fill_active && hardware->drain_active),
+              "real potentiometer driver preserves 44/45/55/56 percent boundaries");
+    }
+    for (unsigned failure = 0; failure < 5; ++failure) {
+        StateMachine machine;
+        powered(&machine,true);
+        MockHardware *hardware = mock_hardware();
+        if (failure == 0) { hardware->water_raw = 4096; }
+        if (failure == 1) { hardware->pot_raw = 4096; }
+        if (failure == 2) { hardware->pump_apply_status = APP_ERROR; }
+        if (failure == 3) { machine.target_valid = false; }
+        if (failure == 4) { hardware->lcd_write_status = APP_ERROR; }
+        unsigned stops = hardware->stops;
+        state_machine_poll(&machine);
+        check(machine.state == STATE_FAULT && !hardware->pump_active &&
+              (failure == 4 ? !machine.lcd_ready : hardware->stops_at_last_display > stops),
+              "invalid sensor/knob/target, pump or LCD failure stops before fault feedback");
+    }
+    for (unsigned event_kind = 0; event_kind < 3; ++event_kind) {
+        StateMachine machine;
+        powered(&machine,false);
+        MockHardware *hardware = mock_hardware();
+        check(state_machine_set_tolerance(&machine,0) == APP_OK,"explicit direct-event tolerance");
+        AppEvent event = {APP_EVENT_SUBMIT,0,NULL,0,false,false,true,500};
+        event.session_id = machine.session_id;
+        if (event_kind == 1) { event.type = APP_EVENT_RESET; }
+        if (event_kind == 2) { event.type = APP_EVENT_ERROR; }
+        state_machine_update(&machine,&event);
+        check(!hardware->pump_active && hardware->trace[0] == 'S' &&
+              machine.state != STATE_BALANCING,
+              "direct Submit state exit, Reset and fault stop synchronously");
+    }
+    for (unsigned during = 0; during < 4; ++during) {
+        StateMachine machine;
+        powered(&machine,true);
+        MockHardware *hardware = mock_hardware();
+        if (during == 0) { hardware->reset_during_delay = true; }
+        if (during == 1) { hardware->reset_during_water = true; }
+        if (during == 2) { hardware->reset_during_lcd = true; }
+        if (during == 3) { hardware->submit_during_delay = true; }
+        unsigned calls = hardware->movement_calls;
+        state_machine_poll(&machine);
+        check(!hardware->pump_active && hardware->movement_calls == calls &&
+              (during == 3 ? machine.state == STATE_BALANCING : machine.state == STATE_RESETTING),
+              "serviced debounce, sample and LCD work stop/cancel on Reset; raw Submit stops before acceptance");
+    }
+    for (unsigned during = 0; during < 2; ++during) {
+        StateMachine machine;
+        powered(&machine,false);
+        MockHardware *hardware = mock_hardware();
+        if (during == 0) { hardware->submit_during_water = true; }
+        else { hardware->submit_during_lcd = true; }
+        unsigned calls = hardware->movement_calls;
+        state_machine_poll(&machine);
+        check(!hardware->pump_active && hardware->movement_calls == calls && machine.state == STATE_BALANCING,
+              "raw Submit arriving during water/LCD work stops without using a pre-press comparison");
+    }
+    StateMachine mismatch;
+    powered(&mismatch,true);
+    MockHardware *mismatch_hardware = mock_hardware();
+    check(state_machine_set_tolerance(&mismatch,0) == APP_OK,"explicit powered mismatch tolerance");
+    mismatch_hardware->water_raw = 2000;
+    mismatch_hardware->submit = true;
+    state_machine_poll(&mismatch);
+    check(mismatch.state == STATE_FAILURE_RECOVERY && !mismatch_hardware->pump_active &&
+          mismatch.current_level == 750 && row_equals(mismatch_hardware->second,"Failed. Retry"),
+          "powered Submit uses fresh sensor data and enters recovery with pumps OFF");
+    StateMachine machine;
+    powered(&machine,true);
+    MockHardware *hardware = mock_hardware();
+    machine.tolerance_configured = false;
+    hardware->submit = true;
+    clear_trace(hardware);
+    state_machine_poll(&machine);
+    check(machine.state == STATE_BALANCING && !machine.level_validated && !hardware->pump_active &&
+          stop_before(hardware,'W') && starts_with(hardware->first,"Target:"),
+          "unconfigured tolerance stops movement, keeps levels and makes no comparison");
+    /* FAILURE_RECOVERY runs a bounded penalty drain: see test_failure_penalty. */
+    const SystemState off_states[] = {STATE_WAITING_FOR_RFID,STATE_CHECKING,
+        STATE_REWARD_SEQUENCE,STATE_FAULT,STATE_TEXT_DISPLAYED,STATE_READ_FAILED};
+    for (unsigned i = 0; i < sizeof off_states / sizeof off_states[0]; ++i) {
+        powered(&machine,true);
+        hardware = mock_hardware();
+        machine.state = off_states[i];
+        unsigned calls = hardware->movement_calls;
+        state_machine_poll(&machine);
+        check(!hardware->pump_active && hardware->movement_calls == calls && hardware->trace[0] == 'S',
+              "idle, checking, fault and reward states cannot run a pump");
+    }
+}
+
+static void test_lcd_failure_priority(void) {
+    for (unsigned outcome = 0; outcome < 3; ++outcome) {
+        StateMachine machine;
+        powered(&machine,true);
+        MockHardware *hardware = mock_hardware();
+        hardware->reset_during_lcd = outcome != 1;
+        hardware->lcd_write_status = outcome == 0 ? APP_OK : APP_ERROR;
+        unsigned messages = hardware->message_writes;
+        state_machine_poll(&machine);
+        check(machine.state == (outcome == 0 ? STATE_RESETTING : STATE_FAULT) &&
+              !hardware->pump_active, "LCD hardware error takes priority over Reset; all outcomes stop pumps");
+        check(outcome == 0 ? row_equals(hardware->first,"Resetting...") :
+              (!machine.lcd_ready && hardware->message_writes == messages),
+              "successful cancellation displays Reset; hardware failure triggers no further LCD calls");
+        bool in_driver = false, ended = false, nested = false;
+        for (unsigned i = 0; i < hardware->trace_count; ++i) {
+            if (hardware->trace[i] == 'B') { in_driver = true; }
+            else if (hardware->trace[i] == 'E') { in_driver = false; ended = true; }
+            else if (hardware->trace[i] == 'L' && in_driver && i > 0 && hardware->trace[i-1] != 'B') {
+                nested = true;
+            }
+        }
+        check(ended && !in_driver && !nested, "serviced LCD operation returns before any Reset/fault reporting");
+        unsigned writes = hardware->message_writes + hardware->level_writes;
+        state_machine_poll(&machine);
+        check(!hardware->pump_active && hardware->message_writes + hardware->level_writes == writes,
+              "subsequent polls keep pumps OFF and do not retry established LCD failures");
+    }
+}
+
+static void usb_line(const char *line) {
+    MockHardware *hardware = mock_hardware();
+    hardware->usb_position = hardware->usb_size = 0;
+    while (line[hardware->usb_size] && hardware->usb_size < sizeof hardware->usb_input) {
+        hardware->usb_input[hardware->usb_size] = line[hardware->usb_size];
+        ++hardware->usb_size;
+    }
+}
+static void start_reward(StateMachine *machine, bool configure) {
+    boot(machine);
+    if (configure) {
+        check(state_machine_set_reward_budgets(machine,1000,1000,1000) == APP_OK,
+              "test explicitly supplies synthetic budgets");
+    } else {
+        machine->reward_configured = false;
+    }
+    check(state_machine_set_tolerance(machine,0) == APP_OK,"explicit reward test tolerance");
+    tap(machine,500,1850);
+    press_submit(machine);
+    check(machine->state == STATE_REWARD_SEQUENCE,"correct submission authorizes reward once");
+}
+static void arm_reward(StateMachine *machine) {
+    MockHardware *hardware = mock_hardware();
+    hardware->usb_connected = true;
+    usb_line("SYNC1 0123456789ABCDEF\n"); state_machine_poll(machine);
+    check(machine->transport.state == CAMERA_SYNCED,"production reuses synchronization");
+    usb_line("ARM1 0123456789ABCDEF FEDCBA9876543210\n"); state_machine_poll(machine);
+    usb_line("C FEDCBA9876543210\n"); state_machine_poll(machine);
+}
+static void reply_reward(StateMachine *machine, bool corrupt) {
+    char prefix[100], line[120];
+    const char *text = "AbCd 0123456789Xyz 9876543210 AB";
+    int length = snprintf(prefix,sizeof prefix,"OCR1|FEDCBA9876543210|%08lX|OK|32|%s|",
+        (unsigned long)machine->transport.frame_crc,text);
+    uint32_t crc = image_crc32((const uint8_t *)prefix,(unsigned)length);
+    snprintf(line,sizeof line,"%s%08lX\n",prefix,(unsigned long)(corrupt ? crc ^ 1u : crc));
+    usb_line(line);
+    state_machine_poll(machine);
+}
+static void test_production_reward(void) {
+    StateMachine machine;
+    start_reward(&machine,false);
+    MockHardware *hardware = mock_hardware();
+    hardware->usb_connected = true;
+    usb_line("SYNC1 0123456789ABCDEF\n"); state_machine_poll(&machine);
+    check(hardware->captures == 0 && !hardware->uv_on && machine.transport.state == CAMERA_UNSYNCHRONIZED,
+          "unconfigured deadlines leave reward explicitly pending with UV and pumps OFF");
+    check(state_machine_reward_ready(&machine,machine.session_id) == APP_NOT_READY,
+          "readiness cannot be preasserted before UV illumination");
+    for (unsigned failure = 0; failure < 7; ++failure) {
+        start_reward(&machine,true);
+        hardware = mock_hardware();
+        arm_reward(&machine);
+        check(machine.reward_uv_on && hardware->uv_on && hardware->captures == 0 && !hardware->pump_active,
+              "armed correct submission enables UV but waits for external approved readiness");
+        unsigned uv_calls = hardware->uv_on_calls;
+        for (unsigned i = 0; i < 3; ++i) { state_machine_poll(&machine); }
+        check(hardware->uv_on_calls == uv_calls && hardware->captures == 0 && hardware->uv_on,
+              "reward polls retain UV without inventing a settling interval or recapturing");
+        if (failure == 1) { hardware->reset = true; }
+        if (failure == 2) { hardware->reset_during_capture = true; }
+        if (failure == 3) { hardware->reset_during_send = true; }
+        if (failure == 4) { hardware->camera_status = APP_ERROR; }
+        check(state_machine_reward_ready(&machine,machine.session_id+1) == APP_NOT_READY,
+              "stale session cannot authorize capture readiness");
+        check(state_machine_reward_ready(&machine,machine.session_id) == APP_OK,
+              "current session readiness explicitly authorizes actual capture");
+        state_machine_poll(&machine);
+        bool successful_transfer = failure == 0 || failure >= 5;
+        check(hardware->uv_on == successful_transfer && !hardware->pump_active && !hardware->camera_held,
+              "UV stays on after a successful transfer and switches off on interruption or capture failure");
+        if (failure >= 1 && failure <= 3) {
+            check(machine.state == STATE_RESETTING && machine.transport.state == CAMERA_UNSYNCHRONIZED,
+                  "Reset during UV/capture/transfer invalidates request and retires frame");
+            if (failure == 3) { check(hardware->sent_bytes == 256,"cancelled transfer omits remaining payload/trailer"); }
+        } else if (failure == 4) {
+            check(machine.state == STATE_READ_FAILED,"capture failure never fabricates recognized text");
+        } else {
+            check(hardware->camera_saw_uv && hardware->captures == 1 && hardware->sent_bytes == CAMERA_FRAME_BYTES+12 &&
+                  machine.transport.state == CAMERA_AWAITING_OCR,"one real-driver capture/send path with UV illumination");
+            if (failure == 6) { hardware->lcd_write_status = APP_ERROR; }
+            unsigned writes = hardware->message_writes;
+            reply_reward(&machine,failure == 5);
+            check(machine.state == (failure == 5 ? STATE_READ_FAILED : failure == 6 ? STATE_FAULT : STATE_TEXT_DISPLAYED),
+                  "validated OCR succeeds; corrupt reply fails; LCD hardware failure takes Fault priority");
+            if (failure == 0) {
+                check(row_equals(hardware->first,"AbCd 0123456789X") && row_equals(hardware->second,"yz 9876543210 AB"),
+                      "OCR preserves exactly 32 mixed-case characters across both LCD rows without labels");
+                unsigned captures = hardware->captures;
+                state_machine_poll(&machine);
+                check(hardware->captures == captures && !hardware->uv_on,
+                      "completed result switches UV off and cannot repeat capture");
+                hardware->reset = true;
+                state_machine_poll(&machine);
+                check(!hardware->uv_on && machine.state == STATE_RESETTING,
+                      "Reset extinguishes the UV while the OCR text is displayed");
+            }
+            if (failure == 6) {
+                state_machine_poll(&machine);
+                check(hardware->message_writes == writes+1 && !machine.lcd_ready,"no LCD retry after established hardware failure");
+            }
+        }
+    }
+    start_reward(&machine,true); arm_reward(&machine);
+    hardware = mock_hardware();
+    check(state_machine_reward_ready(&machine,machine.session_id) == APP_OK,"explicit readiness for OCR deadline test");
+    state_machine_poll(&machine);
+    hardware->now = 1000;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_READ_FAILED && !hardware->uv_on,"explicit OCR deadline fails safely");
+    start_reward(&machine,true); arm_reward(&machine);
+    AppEvent fault = {APP_EVENT_ERROR,0,NULL,0,false,true,false,0};
+    state_machine_update(&machine,&fault);
+    hardware = mock_hardware();
+    check(machine.state == STATE_FAULT && !hardware->uv_on && !hardware->pump_active &&
+          machine.transport.state == CAMERA_UNSYNCHRONIZED,"direct Fault immediately stops UV and retires transport");
+
+    start_reward(&machine,true); arm_reward(&machine);
+    check(state_machine_reward_ready(&machine,machine.session_id) == APP_OK,"explicit readiness for first game");
+    state_machine_poll(&machine); reply_reward(&machine,false);
+    uint32_t old_session = machine.session_id;
+    hardware = mock_hardware(); hardware->reset = true;
+    state_machine_poll(&machine);
+    hardware->reset = hardware->submit = false;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_RESETTING,"Reset release cannot invent draining/recovery completion");
+    AppEvent complete = {APP_EVENT_RESET_COMPLETE,0,NULL,0,false,false,false,0};
+    state_machine_update(&machine,&complete);
+    tap(&machine,500,1850); press_submit(&machine);
+    check(machine.state == STATE_REWARD_SEQUENCE && machine.session_id != old_session,
+          "externally confirmed Reset recovery permits second game without reboot");
+    usb_line("SYNC1 1111222233334444\n"); state_machine_poll(&machine);
+    usb_line("ARM1 1111222233334444 AAAABBBBCCCCDDDD\n"); state_machine_poll(&machine);
+    usb_line("C AAAABBBBCCCCDDDD\n"); state_machine_poll(&machine);
+    check(machine.reward_uv_on && state_machine_reward_ready(&machine,old_session) == APP_NOT_READY,
+          "second game uses fresh USB IDs and rejects old readiness token");
+    check(state_machine_reward_ready(&machine,machine.session_id) == APP_OK,"explicit second-game readiness");
+    state_machine_poll(&machine);
+    check(hardware->captures == 2 && machine.transport.state == CAMERA_AWAITING_OCR && hardware->uv_on,
+          "two distinct production games capture through same initialized camera");
+
+    start_reward(&machine,true); arm_reward(&machine);
+    hardware = mock_hardware(); hardware->write_advance = 1000;
+    check(state_machine_reward_ready(&machine,machine.session_id) == APP_OK,"explicit transfer deadline readiness");
+    state_machine_poll(&machine);
+    check(machine.state == STATE_READ_FAILED && hardware->sent_bytes == 256 && !hardware->camera_held && !hardware->uv_on,
+          "explicit transfer deadline cancels remaining payload/trailer and releases frame");
+    start_reward(&machine,true); arm_reward(&machine);
+    check(state_machine_reward_ready(&machine,machine.session_id) == APP_OK,"explicit stale reply test readiness");
+    state_machine_poll(&machine);
+    usb_line("OCR1|0000000000000000|00000000|OK|03|Old|00000000\n");
+    state_machine_poll(&machine);
+    check(machine.state == STATE_READ_FAILED && machine.recognized_text[0] == 0 && !mock_hardware()->uv_on,
+          "stale request ID cannot produce recognized text or complete reward");
+    start_reward(&machine,true);
+    hardware = mock_hardware(); hardware->usb_connected = true;
+    usb_line("SYNC1 0123456789ABCDEF\n"); state_machine_poll(&machine);
+    hardware->now = 1000;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_READ_FAILED && !hardware->uv_on,"explicit handshake deadline fails safely");
+    start_reward(&machine,true); arm_reward(&machine);
+    hardware = mock_hardware(); hardware->usb_connected = false;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_READ_FAILED && !hardware->uv_on,"disconnect while UV-ready wait stops outputs");
+}
+
+static void test_automatic_reward_timing(void) {
+    StateMachine machine;
+    start_reward(&machine, true);
+    arm_reward(&machine);
+    MockHardware *hardware = mock_hardware();
+    hardware->now = machine.uv_on_since + 99999u;
+    state_machine_poll(&machine);
+    check(hardware->uv_on && hardware->captures == 0,
+          "camera waits while the UV settles");
+    hardware->now = machine.uv_on_since + 100000u;
+    state_machine_poll(&machine);
+    check(hardware->captures == 1 && hardware->uv_on,
+          "camera captures automatically after 100 ms");
+    reply_reward(&machine, false);
+    check(machine.state == STATE_TEXT_DISPLAYED && !hardware->uv_on,
+          "displaying recognized text switches UV off without Reset");
+
+    start_reward(&machine, true);
+    arm_reward(&machine);
+    hardware = mock_hardware();
+    hardware->now = machine.uv_on_since + 10000000u;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_READ_FAILED && !hardware->uv_on && hardware->captures == 0,
+          "an overdue UV session switches off without starting another driver call");
+}
+
+/* Project 3: "If case of FAILURE: the electrical pump quickly cycles water out,
+ * forcing the Agent to restart the fine-tuning." */
+static void test_failure_penalty(void) {
+    StateMachine machine;
+    boot(&machine);
+    tap(&machine,750,2000);                 /* target 750, tank at 750 */
+    MockHardware *hardware = mock_hardware();
+    check(state_machine_set_tolerance(&machine,0) == APP_OK,"penalty test tolerance");
+    hardware->water_raw = 1850;              /* tank at 500: wrong level */
+    press_submit(&machine);
+    uint32_t session = machine.session_id;
+    check(machine.state == STATE_FAILURE_RECOVERY && !hardware->pump_active,
+          "failed submission enters recovery with pumps stopped");
+    hardware->submit = false;
+    hardware->now = 1000;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_FAILURE_RECOVERY && hardware->drain_active && !hardware->fill_active &&
+          hardware->applied.direction == PUMP_DRAIN && hardware->applied.speed_percent == 80,
+          "failure penalty drains at 80% and never fills");
+    hardware->now = 1000 + 1499999;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_FAILURE_RECOVERY && hardware->drain_active,
+          "penalty drain continues until 1.5 s have elapsed");
+    hardware->now = 1000 + 1500000;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_BALANCING && !hardware->pump_active &&
+          machine.target_level == 750 && machine.target_valid && machine.session_id == session &&
+          !machine.level_validated, "after 1.5 s pumps stop and the same game returns to balancing");
+    state_machine_poll(&machine);
+    check(machine.state == STATE_BALANCING && starts_with(hardware->first,"Target:") &&
+          starts_with(hardware->second,"Current:"), "balancing level display resumes after the penalty");
+    /* The Agent can re-tune and fail again: feedback is shown again. */
+    unsigned messages = hardware->message_writes;
+    press_submit(&machine);
+    check(machine.state == STATE_FAILURE_RECOVERY && hardware->message_writes > messages &&
+          row_equals(hardware->second,"Failed. Retry"), "a second failure shows feedback again");
+    /* And can pass after re-tuning. */
+    hardware->now += 1;
+    state_machine_poll(&machine);
+    hardware->now += 1500000;
+    state_machine_poll(&machine);
+    hardware->water_raw = 2000;
+    press_submit(&machine);
+    check(machine.state == STATE_REWARD_SEQUENCE && machine.level_validated,
+          "a correct submission after the penalty reaches the reward");
+    outputs_off();
+
+    /* Reset during the penalty wins and starts the normal reset drain. */
+    boot(&machine);
+    tap(&machine,750,1850);
+    hardware = mock_hardware();
+    check(state_machine_set_tolerance(&machine,0) == APP_OK,"penalty reset tolerance");
+    press_submit(&machine);
+    hardware->submit = false;
+    state_machine_poll(&machine);
+    check(hardware->drain_active,"penalty drain running before Reset");
+    hardware->reset = true;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_RESETTING && !machine.target_valid &&
+          row_equals(hardware->first,"Resetting..."), "Reset during the penalty cancels it");
+    hardware->reset = false;
+    outputs_off();
+
+    /* Empty tank: nothing to drain, but the penalty time still applies. */
+    boot(&machine);
+    tap(&machine,750,41);
+    hardware = mock_hardware();
+    check(state_machine_set_tolerance(&machine,0) == APP_OK,"penalty empty tolerance");
+    press_submit(&machine);
+    hardware->submit = false;
+    hardware->now = 5;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_FAILURE_RECOVERY && !hardware->pump_active,
+          "an empty tank is never drained");
+    hardware->now = 5 + 1500000;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_BALANCING && !hardware->pump_active,"empty-tank penalty still returns to balancing");
+    outputs_off();
+
+    /* Sensor failure during the penalty latches FAULT with pumps off. */
+    boot(&machine);
+    tap(&machine,750,1850);
+    hardware = mock_hardware();
+    check(state_machine_set_tolerance(&machine,0) == APP_OK,"penalty sensor tolerance");
+    press_submit(&machine);
+    hardware->submit = false;
+    hardware->water_raw = 4096;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_FAULT && !hardware->pump_active &&
+          row_equals(hardware->first,"Sensor error"), "sensor error during the penalty faults safely");
+    outputs_off();
+
+    /* A stale or wrong-session completion is ignored. */
+    boot(&machine);
+    tap(&machine,750,1850);
+    hardware = mock_hardware();
+    check(state_machine_set_tolerance(&machine,0) == APP_OK,"penalty stale tolerance");
+    press_submit(&machine);
+    AppEvent stale = {APP_EVENT_PENALTY_COMPLETE,0,NULL,machine.session_id + 1,false,false,false,0};
+    state_machine_update(&machine,&stale);
+    check(machine.state == STATE_FAILURE_RECOVERY,"wrong-session penalty completion is ignored");
+    outputs_off();
+}
+
+/* Project 3: the camera reads the code automatically, so a failed read retries. */
+static void test_read_retry(void) {
+    StateMachine machine;
+    boot(&machine);
+    tap(&machine,500,1850);
+    MockHardware *hardware = mock_hardware();
+    check(state_machine_set_tolerance(&machine,0) == APP_OK,"retry test tolerance");
+    press_submit(&machine);
+    hardware->submit = false;
+    check(machine.state == STATE_REWARD_SEQUENCE,"retry test reaches the reward");
+    AppEvent failed = {APP_EVENT_READ_FAILED,0,NULL,machine.session_id,false,false,false,0};
+    state_machine_update(&machine,&failed);
+    hardware->now = 100;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_READ_FAILED && row_equals(hardware->first,"Read failed") &&
+          row_equals(hardware->second,"Retrying...") && !hardware->uv_on && !hardware->pump_active,
+          "read failure shows Retrying... with outputs off");
+    hardware->now = 100 + 499999;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_READ_FAILED,"retry waits 0.5 s");
+    hardware->now = 100 + 500000;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_REWARD_SEQUENCE && machine.level_validated && !machine.reward_announced &&
+          !machine.reward_wait_started && machine.transport.state == CAMERA_UNSYNCHRONIZED &&
+          row_equals(hardware->first,"Level: 500") && row_equals(hardware->second,"Reading code..."),
+          "after 0.5 s the read is retried with a fresh handshake");
+    AppEvent wrong = {APP_EVENT_READ_RETRY,0,NULL,machine.session_id,false,false,false,0};
+    state_machine_update(&machine,&failed);
+    wrong.session_id = machine.session_id + 1;
+    state_machine_update(&machine,&wrong);
+    check(machine.state == STATE_READ_FAILED,"wrong-session retry is ignored");
+    hardware->reset = true;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_RESETTING,"Reset during read failure starts a new game");
+    hardware->reset = false;
+    outputs_off();
+}
+
+int main(void) {
+    test_production_reward();
+    test_automatic_reward_timing();
+    test_lcd_failure_priority();
+    test_pump_limits_and_reset();
+    test_manual_pump_safety();
+    test_targets_and_knob();
+    test_invalid_cards_and_initialization();
+    test_failures();
+    test_reset_and_sessions();
+    test_lcd_feedback();
+    test_ocr_display_policy();
+    test_failure_penalty();
+    test_read_retry();
+    printf("Production coordinator: %u checks, %u failures.\n",checks,failures);
+    return failures == 0 ? 0 : 1;
+}

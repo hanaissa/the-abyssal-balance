@@ -39,9 +39,11 @@ set(ABYSSAL_SOURCES
     drivers/potentiometer/Potentiometer.c
     drivers/motor/L298N.c drivers/motor/Pump.c
     drivers/display/LCD1602.c drivers/buttons/Buttons.c
-    drivers/uv/UV_LED.c)
+    drivers/uv/UV_LED.c
+    # NOT IN CURRICULUM: Stage 4A approved shared production USB/CRC transport and OCR1 parser.
+    drivers/camera/CameraTransport.c camera_preview/response.c)
 add_library(abyssal_core ${ABYSSAL_SOURCES})
-target_include_directories(abyssal_core PUBLIC include src
+target_include_directories(abyssal_core PUBLIC include src camera_preview
     drivers/rfid drivers/water drivers/potentiometer drivers/motor
     drivers/display drivers/buttons drivers/uv)
 target_link_libraries(abyssal_core PUBLIC abyssal_camera)
@@ -49,17 +51,22 @@ add_executable(abyssal_balance src/main.c)
 target_link_libraries(abyssal_balance PRIVATE abyssal_core)
 if(ABYSSAL_USE_PICO_SDK)
     target_compile_definitions(abyssal_core PRIVATE ABYSSAL_USE_PICO_SDK=1)
-    # NOT IN CURRICULUM: target_sources / pico-mfrc522; approved existing RFID dependency.
+    # Existing approved USB stdio routing also applies while compiling the coordinator library.
+    pico_enable_stdio_usb(abyssal_core 1)
+    pico_enable_stdio_uart(abyssal_core 0)
+    # NOT IN CURRICULUM: Stage 2 approved existing pico-mfrc522 dependency for card reads.
     target_sources(abyssal_core PRIVATE third_party/pico-mfrc522/mfrc522.c)
-    # NOT IN CURRICULUM: pico-mfrc522 include path; approved RFID library.
     target_include_directories(abyssal_core PRIVATE third_party/pico-mfrc522)
-    # NOT IN CURRICULUM: hardware_spi; approved RFID SPI linkage.
+    # NOT IN CURRICULUM: Stage 2 approved existing hardware_spi linkage for RC522 reads.
     target_link_libraries(abyssal_core PUBLIC pico_stdlib hardware_adc hardware_i2c hardware_spi hardware_pwm)
     target_link_libraries(abyssal_balance PRIVATE pico_stdlib)
     # GP0/GP1 are camera data, so application diagnostics must use USB.
     pico_enable_stdio_usb(abyssal_balance 1)
     pico_enable_stdio_uart(abyssal_balance 0)
     pico_add_extra_outputs(abyssal_balance)
+endif()
+if(NOT ABYSSAL_USE_PICO_SDK)
+    target_compile_definitions(abyssal_core PRIVATE ABYSSAL_USE_PICO_SDK=0)
 endif()
 option(ABYSSAL_BUILD_TESTS "Build repository tests when present" ON)
 if(ABYSSAL_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")
@@ -71,5 +78,5 @@ if(ABYSSAL_BUILD_CAMERA_PREVIEW)
     if(NOT ABYSSAL_USE_PICO_SDK)
         message(FATAL_ERROR "Camera_Preview requires ABYSSAL_USE_PICO_SDK=ON")
     endif()
-    include(tools/camera/target.cmake)
+    include(camera_preview/target.cmake)
 endif()

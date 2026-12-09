@@ -4,11 +4,8 @@
 * and background information.
 */
 
-/* NOT IN CURRICULUM: mfrc522.h; approved existing RFID library transport. */
 #include "mfrc522.h"
-/* NOT IN CURRICULUM: cs_select, inline; approved existing RFID library transport. */
 static inline void cs_select(const uint cs);
-/* NOT IN CURRICULUM: cs_deselect, inline; approved existing RFID library transport. */
 static inline void cs_deselect(const uint cs);
 
 // ADT object allocation counter
@@ -17,7 +14,6 @@ static int MFRC_Instance_Counter = 0;
 /**
  * Set up the data structures of an MFRC522 ADT object and return a pointer
  */
-/* NOT IN CURRICULUM: MFRC522_Init; approved existing RFID library transport. */
 MFRC522Ptr_t MFRC522_Init() {
 	// allocate instance struct array
 	static struct MFRC522_T mfrc_Instances[MFRC_MAX_INSTANCES];
@@ -50,17 +46,13 @@ MFRC522Ptr_t MFRC522_Init() {
  * Writes a uint8_t to the specified register in the MFRC522 chip.
  * The interface is described in the datasheet section 8.1.2.
  */
-/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 void PCD_WriteRegister(MFRC522Ptr_t mfrc, uint8_t reg, uint8_t value) {
 	uint8_t msg[2];
 	msg[0] = 0x00 | reg;
 	msg[1] = value;
 
-	/* NOT IN CURRICULUM: cs_select; approved existing RFID library transport. */
 	cs_select(mfrc->_chipSelectPin);
-	/* NOT IN CURRICULUM: spi_write_blocking; approved existing RFID library transport. */
 	spi_write_blocking(mfrc->spi, msg, 2);
-	/* NOT IN CURRICULUM: cs_deselect; approved existing RFID library transport. */
 	cs_deselect(mfrc->_chipSelectPin);
 }
 
@@ -68,14 +60,12 @@ void PCD_WriteRegister(MFRC522Ptr_t mfrc, uint8_t reg, uint8_t value) {
  * Writes a number of uint8_ts to the specified register in the MFRC522 chip.
  * The interface is described in the datasheet section 8.1.2.
  */
-/* NOT IN CURRICULUM: PCD_WriteNRegister; approved existing RFID library transport. */
 void PCD_WriteNRegister(
 	MFRC522Ptr_t mfrc,
 	uint8_t reg,   ///< The register to write to. One of the PCD_Register enums.
 	uint8_t count, ///< The number of uint8_ts to write to the register
 	uint8_t *values ///< The values to write. uint8_t array.
 	) {
-	/* NOT IN CURRICULUM: variable-length array msg[count + 1]; approved existing RFID library transport. */
 	uint8_t msg[count + 1]; //Values and address
 	msg[0] = 0x00 | reg;
 
@@ -84,11 +74,8 @@ void PCD_WriteNRegister(
 		msg[i + 1] = values[i];
 	}
 
-	/* NOT IN CURRICULUM: cs_select; approved existing RFID library transport. */
 	cs_select(mfrc->_chipSelectPin);
-	/* NOT IN CURRICULUM: spi_write_blocking; approved existing RFID library transport. */
 	spi_write_blocking(mfrc->spi, msg, count + 1);
-	/* NOT IN CURRICULUM: cs_deselect; approved existing RFID library transport. */
 	cs_deselect(mfrc->_chipSelectPin);
 }
 
@@ -96,7 +83,6 @@ void PCD_WriteNRegister(
  * Reads a uint8_t from the specified register in the MFRC522 chip.
  * The interface is described in the datasheet section 8.1.2.
  */
-/* NOT IN CURRICULUM: PCD_ReadRegister; approved existing RFID library transport. */
 uint8_t PCD_ReadRegister(
 	MFRC522Ptr_t mfrc, 
 	uint8_t reg ///< The register to read from. One of the PCD_Register enums
@@ -104,13 +90,9 @@ uint8_t PCD_ReadRegister(
 	uint8_t buf = 0;
 	const uint8_t msg = 0x80 | reg;
 	
-	/* NOT IN CURRICULUM: cs_select; approved existing RFID library transport. */
 	cs_select(mfrc->_chipSelectPin);
-	/* NOT IN CURRICULUM: spi_write_blocking; approved existing RFID library transport. */
 	spi_write_blocking(mfrc->spi, &msg, 1);
-	/* NOT IN CURRICULUM: spi_read_blocking; approved existing RFID library transport. */
 	spi_read_blocking(mfrc->spi, 0, &buf, 1);
-	/* NOT IN CURRICULUM: cs_deselect; approved existing RFID library transport. */
 	cs_deselect(mfrc->_chipSelectPin);
 	return buf;
 }
@@ -119,7 +101,6 @@ uint8_t PCD_ReadRegister(
  * Reads a number of uint8_ts from the specified register in the MFRC522 chip.
  * The interface is described in the datasheet section 8.1.2.
  */
-/* NOT IN CURRICULUM: PCD_ReadNRegister; approved existing RFID library transport. */
 void PCD_ReadNRegister(
 	MFRC522Ptr_t mfrc,
 	uint8_t reg, ///< The register to read from. One of the PCD_Register enums.
@@ -129,7 +110,6 @@ void PCD_ReadNRegister(
 	) {
 	// Each FIFO register read pops one byte. Do not nest chip-select calls.
 	for (uint8_t i = 0; i < count; ++i) {
-		/* NOT IN CURRICULUM: PCD_ReadRegister; approved existing RFID library transport. */
 		uint8_t value = PCD_ReadRegister(mfrc, reg);
 		if (i == 0 && rxAlign != 0) {
 			uint8_t mask = (uint8_t)(0xFFu << rxAlign);
@@ -143,32 +123,26 @@ void PCD_ReadNRegister(
 /**
  * Sets the bits given in mask in register reg.
  */
-/* NOT IN CURRICULUM: PCD_SetRegisterBitMask; approved existing RFID library transport. */
 void PCD_SetRegisterBitMask(
 	MFRC522Ptr_t mfrc,
 	uint8_t reg, ///< The register to update. One of the PCD_Register enums.
 	uint8_t mask ///< The bits to set.
 	) {
 	uint8_t tmp;
-	/* NOT IN CURRICULUM: PCD_ReadRegister; approved existing RFID library transport. */
 	tmp = PCD_ReadRegister(mfrc, reg);
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, reg, tmp | mask); // set bit mask
 } // End PCD_SetRegisterBitMask()
 
 /**
  * Clears the bits given in mask from register reg.
  */
-/* NOT IN CURRICULUM: PCD_ClearRegisterBitMask; approved existing RFID library transport. */
 void PCD_ClearRegisterBitMask(
 	MFRC522Ptr_t mfrc,
 	uint8_t reg, ///< The register to update. One of the PCD_Register enums.
 	uint8_t mask ///< The bits to clear.
 	) {
 	uint8_t tmp;
-	/* NOT IN CURRICULUM: PCD_ReadRegister; approved existing RFID library transport. */
 	tmp = PCD_ReadRegister(mfrc, reg);
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, reg, tmp & (~mask)); // clear bit mask
 } // End PCD_ClearRegisterBitMask()
 
@@ -178,7 +152,6 @@ void PCD_ClearRegisterBitMask(
  * @return STATUS_OK on success, STATUS_??? otherwise.
  */
 StatusCode
-/* NOT IN CURRICULUM: PCD_CalculateCRC; approved existing RFID library transport. */
 PCD_CalculateCRC(MFRC522Ptr_t mfrc,
 				 uint8_t *data,  ///< In: Pointer to the data to transfer to the
 								 ///FIFO for CRC calculation.
@@ -186,18 +159,13 @@ PCD_CalculateCRC(MFRC522Ptr_t mfrc,
 				 uint8_t *result ///< Out: Pointer to result buffer. Result is
 								 ///written to result[0..1], low uint8_t first.
 				 ) {
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, CommandReg, PCD_Idle); // Stop any active command.
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, DivIrqReg,
 					  0x04); // Clear the CRCIRq interrupt request bit
-	/* NOT IN CURRICULUM: PCD_SetRegisterBitMask; approved existing RFID library transport. */
 	PCD_SetRegisterBitMask(mfrc, FIFOLevelReg,
 						   0x80); // FlushBuffer = 1, FIFO initialization
-	/* NOT IN CURRICULUM: PCD_WriteNRegister; approved existing RFID library transport. */
 	PCD_WriteNRegister(mfrc, FIFODataReg, length,
 					   data);						  // Write data to the FIFO
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, CommandReg, PCD_CalcCRC); // Start the calculation
 
 	// Wait for the CRC calculation to complete. Each iteration of the
@@ -205,7 +173,6 @@ PCD_CalculateCRC(MFRC522Ptr_t mfrc,
 	uint16_t i = 5000;
 	uint8_t n;
 	while (1) {
-		/* NOT IN CURRICULUM: PCD_ReadRegister; approved existing RFID library transport. */
 		n = PCD_ReadRegister(mfrc, DivIrqReg); // DivIrqReg[7..0] bits are: Set2
 											   // reserved reserved MfinActIRq
 											   // reserved CRCIRq reserved
@@ -219,15 +186,12 @@ PCD_CalculateCRC(MFRC522Ptr_t mfrc,
 			return STATUS_TIMEOUT;
 		}
 	}
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(
 		mfrc, CommandReg,
 		PCD_Idle); // Stop calculating CRC for new content in the FIFO.
 
 	// Transfer the result from the registers to the result buffer
-	/* NOT IN CURRICULUM: PCD_ReadRegister; approved existing RFID library transport. */
 	result[0] = PCD_ReadRegister(mfrc, CRCResultRegL);
-	/* NOT IN CURRICULUM: PCD_ReadRegister; approved existing RFID library transport. */
 	result[1] = PCD_ReadRegister(mfrc, CRCResultRegH);
 	return STATUS_OK;
 } // End PCD_CalculateCRC()
@@ -239,7 +203,6 @@ PCD_CalculateCRC(MFRC522Ptr_t mfrc,
 /**
  * Initializes the MFRC522 chip.
  */
-/* NOT IN CURRICULUM: PCD_Init, spi_inst_t; approved existing RFID library transport. */
 void PCD_Init(MFRC522Ptr_t mfrc, spi_inst_t *spi) {
 
 	mfrc->spi = spi;
@@ -254,20 +217,14 @@ void PCD_Init(MFRC522Ptr_t mfrc, spi_inst_t *spi) {
     gpio_set_dir(cs_pin, GPIO_OUT);
     gpio_put(cs_pin, 1);
 
-    /* NOT IN CURRICULUM: spi_init; approved existing RFID library transport. */
     spi_init(spi, 1000000);
 
-    /* NOT IN CURRICULUM: SPI_MSB_FIRST, spi_set_format; approved existing RFID library transport. */
     spi_set_format(spi, 8, 0, 0, SPI_MSB_FIRST);
 
-    /* NOT IN CURRICULUM: GPIO_FUNC_SPI; approved existing RFID library transport. */
     gpio_set_function(sck_pin, GPIO_FUNC_SPI);
-    /* NOT IN CURRICULUM: GPIO_FUNC_SPI; approved existing RFID library transport. */
     gpio_set_function(mosi_pin, GPIO_FUNC_SPI);
-    /* NOT IN CURRICULUM: GPIO_FUNC_SPI; approved existing RFID library transport. */
     gpio_set_function(miso_pin, GPIO_FUNC_SPI);
 
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, CommandReg, PCD_SoftReset);
 	sleep_ms(50); // Allow reset to finish before writing configuration.
 
@@ -276,34 +233,27 @@ void PCD_Init(MFRC522Ptr_t mfrc, spi_inst_t *spi) {
 	// [TPrescaler_Hi:TPrescaler_Lo].
 	// TPrescaler_Hi are the four low bits in TModeReg. TPrescaler_Lo is
 	// TPrescalerReg.
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, TModeReg, 0x80); // TAuto=1; timer starts
 											 // automatically at the end of the
 											 // transmission in all
 											 // communication modes at all
 											 // speeds
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, TPrescalerReg,
 					  0xA9); // TPreScaler = TModeReg[3..0]:TPrescalerReg, ie
 							 // 0x0A9 = 169 => f_timer=40kHz, ie a timer period
 							 // of 25�s.
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(
 		mfrc, TReloadRegH,
 		0x03); // Reload timer with 0x3E8 = 1000, ie 25ms before timeout.
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, TReloadRegL, 0xE8);
 
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, TxASKReg, 0x40); // Default 0x00. Force a 100 % ASK
 											 // modulation independent of the
 											 // ModGsPReg register setting
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, ModeReg, 0x3D);  // Default 0x3F. Set the preset
 											// value for the CRC coprocessor for
 											// the CalcCRC command to 0x6363
 											// (ISO 14443-3 part 6.2.4)
-	/* NOT IN CURRICULUM: PCD_AntennaOn; approved existing RFID library transport. */
 	PCD_AntennaOn(mfrc); // Enable the antenna driver pins TX1 and TX2 (they
 						 // were disabled by the reset)
 } // End PCD_Init()
@@ -333,12 +283,9 @@ void PCD_Reset(MFRC522Ptr_t mfrc) {
  * Turns the antenna on by enabling pins TX1 and TX2.
  * After a reset these pins are disabled.
  */
-/* NOT IN CURRICULUM: PCD_AntennaOn; approved existing RFID library transport. */
 void PCD_AntennaOn(MFRC522Ptr_t mfrc) {
-	/* NOT IN CURRICULUM: PCD_ReadRegister; approved existing RFID library transport. */
 	uint8_t value = PCD_ReadRegister(mfrc, TxControlReg);
 	if ((value & 0x03) != 0x03) {
-		/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 		PCD_WriteRegister(mfrc, TxControlReg, value | 0x03);
 	}
 } // End PCD_AntennaOn()
@@ -460,7 +407,6 @@ uint8_t PCD_SelfTest(MFRC522Ptr_t mfrc) {
  *
  * @return STATUS_OK on success, STATUS_??? otherwise.
  */
-/* NOT IN CURRICULUM: PCD_TransceiveData; approved existing RFID library transport. */
 StatusCode PCD_TransceiveData(
 	MFRC522Ptr_t mfrc,
 	uint8_t *sendData,  ///< Pointer to the data to transfer to the FIFO.
@@ -481,7 +427,6 @@ StatusCode PCD_TransceiveData(
 	//		 checkCRC=false;
 
 	uint8_t waitIRq = 0x30; // RxIRq and IdleIRq
-	/* NOT IN CURRICULUM: PCD_CommunicateWithPICC; approved existing RFID library transport. */
 	return PCD_CommunicateWithPICC(mfrc, PCD_Transceive, waitIRq, sendData,
 								   sendLen, backData, backLen, validBits,
 								   rxAlign, checkCRC);
@@ -494,7 +439,6 @@ StatusCode PCD_TransceiveData(
  *
  * @return STATUS_OK on success, STATUS_??? otherwise.
  */
-/* NOT IN CURRICULUM: PCD_CommunicateWithPICC; approved existing RFID library transport. */
 StatusCode PCD_CommunicateWithPICC(
 	MFRC522Ptr_t mfrc,
 	uint8_t command, ///< The command to execute. One of the PCD_Command enums.
@@ -528,23 +472,16 @@ StatusCode PCD_CommunicateWithPICC(
 		(rxAlign << 4) + txLastBits; // RxAlign = BitFramingReg[6..4].
 									 // TxLastBits = BitFramingReg[2..0]
 
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, CommandReg, PCD_Idle); // Stop any active command.
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, ComIrqReg,
 					  0x7F); // Clear all seven interrupt request bits
-	/* NOT IN CURRICULUM: PCD_SetRegisterBitMask; approved existing RFID library transport. */
 	PCD_SetRegisterBitMask(mfrc, FIFOLevelReg,
 						   0x80); // FlushBuffer = 1, FIFO initialization
-	/* NOT IN CURRICULUM: PCD_WriteNRegister; approved existing RFID library transport. */
 	PCD_WriteNRegister(mfrc, FIFODataReg, sendLen,
 					   sendData); // Write sendData to the FIFO
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, BitFramingReg, bitFraming); // Bit adjustments
-	/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 	PCD_WriteRegister(mfrc, CommandReg, command);		// Execute the command
 	if (command == PCD_Transceive) {
-		/* NOT IN CURRICULUM: PCD_SetRegisterBitMask; approved existing RFID library transport. */
 		PCD_SetRegisterBitMask(
 			mfrc, BitFramingReg,
 			0x80); // StartSend=1, transmission of data starts
@@ -556,7 +493,6 @@ StatusCode PCD_CommunicateWithPICC(
 	// Each iteration of the do-while-loop takes 17.86�s.
 	i = 2000;
 	while (1) {
-		/* NOT IN CURRICULUM: PCD_ReadRegister; approved existing RFID library transport. */
 		n = PCD_ReadRegister(mfrc, ComIrqReg); // ComIrqReg[7..0] bits are: Set1
 											   // TxIRq RxIRq IdleIRq HiAlertIRq
 											   // LoAlertIRq ErrIRq TimerIRq
@@ -576,7 +512,6 @@ StatusCode PCD_CommunicateWithPICC(
 
 	// Stop now if any errors except collisions were detected.
 	uint8_t errorRegValue =
-		/* NOT IN CURRICULUM: PCD_ReadRegister; approved existing RFID library transport. */
 		PCD_ReadRegister(mfrc, ErrorReg); // ErrorReg[7..0] bits are: WrErr
 										  // TempErr reserved BufferOvfl CollErr
 										  // CRCErr ParityErr ProtocolErr
@@ -586,17 +521,14 @@ StatusCode PCD_CommunicateWithPICC(
 
 	// If the caller wants data back, get it from the MFRC522.
 	if (backData && backLen) {
-		/* NOT IN CURRICULUM: PCD_ReadRegister; approved existing RFID library transport. */
 		n = PCD_ReadRegister(mfrc,
 							 FIFOLevelReg); // Number of uint8_ts in the FIFO
 		if (n > *backLen) {
 			return STATUS_NO_ROOM;
 		}
 		*backLen = n; // Number of uint8_ts returned
-		/* NOT IN CURRICULUM: PCD_ReadNRegister; approved existing RFID library transport. */
 		PCD_ReadNRegister(mfrc, FIFODataReg, n, backData,
 						  rxAlign); // Get received data from FIFO
-		/* NOT IN CURRICULUM: PCD_ReadRegister; approved existing RFID library transport. */
 		_validBits = PCD_ReadRegister(mfrc, ControlReg) &
 					 0x07; // RxLastBits[2:0] indicates the number of valid bits
 						   // in the last received uint8_t. If this value is
@@ -625,7 +557,6 @@ StatusCode PCD_CommunicateWithPICC(
 		// Verify CRC_A - do our own calculation and store the control in
 		// controlBuffer.
 		uint8_t controlBuffer[2];
-		/* NOT IN CURRICULUM: PCD_CalculateCRC; approved existing RFID library transport. */
 		StatusCode status = PCD_CalculateCRC(mfrc, &backData[0], *backLen - 2,
 											 &controlBuffer[0]);
 		if (status != STATUS_OK) {
@@ -648,7 +579,6 @@ StatusCode PCD_CommunicateWithPICC(
  *
  * @return STATUS_OK on success, STATUS_??? otherwise.
  */
-/* NOT IN CURRICULUM: PICC_RequestA; approved existing RFID library transport. */
 StatusCode PICC_RequestA(
 	MFRC522Ptr_t mfrc,
 	uint8_t *
@@ -656,7 +586,6 @@ StatusCode PICC_RequestA(
 	uint8_t *bufferSize ///< Buffer size, at least two uint8_ts. Also number of
 						///uint8_ts returned if STATUS_OK.
 	) {
-	/* NOT IN CURRICULUM: PICC_REQA_or_WUPA; approved existing RFID library transport. */
 	return PICC_REQA_or_WUPA(mfrc, PICC_CMD_REQA, bufferATQA, bufferSize);
 } // End PICC_RequestA()
 
@@ -668,7 +597,6 @@ StatusCode PICC_RequestA(
  *
  * @return STATUS_OK on success, STATUS_??? otherwise.
  */
-/* NOT IN CURRICULUM: PICC_WakeupA; approved existing RFID library transport. */
 StatusCode PICC_WakeupA(
 	MFRC522Ptr_t mfrc,
 	uint8_t *
@@ -676,7 +604,6 @@ StatusCode PICC_WakeupA(
 	uint8_t *bufferSize ///< Buffer size, at least two uint8_ts. Also number of
 						///uint8_ts returned if STATUS_OK.
 	) {
-	/* NOT IN CURRICULUM: PICC_REQA_or_WUPA; approved existing RFID library transport. */
 	return PICC_REQA_or_WUPA(mfrc, PICC_CMD_WUPA, bufferATQA, bufferSize);
 } // End PICC_WakeupA()
 
@@ -687,7 +614,6 @@ StatusCode PICC_WakeupA(
  *
  * @return STATUS_OK on success, STATUS_??? otherwise.
  */
-/* NOT IN CURRICULUM: PICC_REQA_or_WUPA; approved existing RFID library transport. */
 StatusCode PICC_REQA_or_WUPA(
 	MFRC522Ptr_t mfrc,
 	uint8_t command, ///< The command to send - PICC_CMD_REQA or PICC_CMD_WUPA
@@ -703,14 +629,12 @@ StatusCode PICC_REQA_or_WUPA(
 		*bufferSize < 2) { // The ATQA response is 2 uint8_ts long.
 		return STATUS_NO_ROOM;
 	}
-	/* NOT IN CURRICULUM: PCD_ClearRegisterBitMask; approved existing RFID library transport. */
 	PCD_ClearRegisterBitMask(mfrc, CollReg, 0x80); // ValuesAfterColl=1 => Bits
 												   // received after collision
 												   // are cleared.
 	validBits = 7; // For REQA and WUPA we need the short frame format -
 				   // transmit only 7 bits of the last (and only) uint8_t.
 				   // TxLastBits = BitFramingReg[2..0]
-	/* NOT IN CURRICULUM: PCD_TransceiveData; approved existing RFID library transport. */
 	status = PCD_TransceiveData(mfrc, &command, 1, bufferATQA, bufferSize,
 								&validBits, 0, false);
 	if (status != STATUS_OK) {
@@ -747,7 +671,6 @@ StatusCode PICC_REQA_or_WUPA(
  *
  * @return STATUS_OK on success, STATUS_??? otherwise.
  */
-/* NOT IN CURRICULUM: PICC_Select; approved existing RFID library transport. */
 StatusCode PICC_Select(MFRC522Ptr_t mfrc,
 					   Uid *uid, ///< Pointer to Uid struct. Normally output,
 								 ///but can also be used to supply a known UID.
@@ -814,7 +737,6 @@ StatusCode PICC_Select(MFRC522Ptr_t mfrc,
 	}
 
 	// Prepare MFRC522
-	/* NOT IN CURRICULUM: PCD_ClearRegisterBitMask; approved existing RFID library transport. */
 	PCD_ClearRegisterBitMask(mfrc, CollReg, 0x80); // ValuesAfterColl=1 => Bits
 												   // received after collision
 												   // are cleared.
@@ -901,7 +823,6 @@ StatusCode PICC_Select(MFRC522Ptr_t mfrc,
 				// Calculate BCC - Block Check Character
 				buffer[6] = buffer[2] ^ buffer[3] ^ buffer[4] ^ buffer[5];
 				// Calculate CRC_A
-				/* NOT IN CURRICULUM: PCD_CalculateCRC; approved existing RFID library transport. */
 				result = PCD_CalculateCRC(mfrc, buffer, 7, &buffer[7]);
 				if (result != STATUS_OK) {
 					return result;
@@ -930,7 +851,6 @@ StatusCode PICC_Select(MFRC522Ptr_t mfrc,
 			// Set bit adjustments
 			rxAlign = txLastBits; // Having a separate variable is overkill. But
 								  // it makes the next line easier to read.
-			/* NOT IN CURRICULUM: PCD_WriteRegister; approved existing RFID library transport. */
 			PCD_WriteRegister(mfrc, BitFramingReg,
 							  (rxAlign << 4) +
 								  txLastBits); // RxAlign = BitFramingReg[6..4].
@@ -938,13 +858,11 @@ StatusCode PICC_Select(MFRC522Ptr_t mfrc,
 											   // BitFramingReg[2..0]
 
 			// Transmit the buffer and receive the response.
-			/* NOT IN CURRICULUM: PCD_TransceiveData; approved existing RFID library transport. */
 			result = PCD_TransceiveData(mfrc, buffer, bufferUsed,
 										responseBuffer, &responseLength,
 										&txLastBits, rxAlign, false);
 			if (result == STATUS_COLLISION) { // More than one PICC in the field
 											  // => collision.
-				/* NOT IN CURRICULUM: PCD_ReadRegister; approved existing RFID library transport. */
 				uint8_t valueOfCollReg = PCD_ReadRegister(
 					mfrc, CollReg); // CollReg[7..0] bits are: ValuesAfterColl
 									// reserved CollPosNotValid CollPos[4:0]
@@ -998,7 +916,6 @@ StatusCode PICC_Select(MFRC522Ptr_t mfrc,
 		}
 		// Verify CRC_A - do our own calculation and store the control in
 		// buffer[2..3] - those uint8_ts are not needed anymore.
-		/* NOT IN CURRICULUM: PCD_CalculateCRC; approved existing RFID library transport. */
 		result = PCD_CalculateCRC(mfrc, responseBuffer, 1, &buffer[2]);
 		if (result != STATUS_OK) {
 			return result;
@@ -1027,7 +944,6 @@ StatusCode PICC_Select(MFRC522Ptr_t mfrc,
  *
  * @return STATUS_OK on success, STATUS_??? otherwise.
  */
-/* NOT IN CURRICULUM: PICC_HaltA; approved existing RFID library transport. */
 StatusCode PICC_HaltA(MFRC522Ptr_t mfrc) {
 	StatusCode result;
 	uint8_t buffer[4];
@@ -1036,7 +952,6 @@ StatusCode PICC_HaltA(MFRC522Ptr_t mfrc) {
 	buffer[0] = PICC_CMD_HLTA;
 	buffer[1] = 0;
 	// Calculate CRC_A
-	/* NOT IN CURRICULUM: PCD_CalculateCRC; approved existing RFID library transport. */
 	result = PCD_CalculateCRC(mfrc, buffer, 2, &buffer[2]);
 	if (result != STATUS_OK) {
 		return result;
@@ -1049,7 +964,6 @@ StatusCode PICC_HaltA(MFRC522Ptr_t mfrc) {
 	//		HLTA command, this response shall be interpreted as 'not
 	//acknowledge'.
 	// We interpret that this way: Only STATUS_TIMEOUT is a success.
-	/* NOT IN CURRICULUM: PCD_TransceiveData; approved existing RFID library transport. */
 	result = PCD_TransceiveData(mfrc, buffer, sizeof(buffer), NULL, 0, NULL, 0,
 								false);
 	if (result == STATUS_TIMEOUT) {
@@ -1082,7 +996,6 @@ StatusCode PICC_HaltA(MFRC522Ptr_t mfrc) {
  * @return STATUS_OK on success, STATUS_??? otherwise. Probably STATUS_TIMEOUT
  *if you supply the wrong key.
  */
-/* NOT IN CURRICULUM: PCD_Authenticate; approved existing RFID library transport. */
 StatusCode PCD_Authenticate(
 	MFRC522Ptr_t mfrc,
 	uint8_t command,   ///< PICC_CMD_MF_AUTH_KEY_A or PICC_CMD_MF_AUTH_KEY_B
@@ -1106,7 +1019,6 @@ StatusCode PCD_Authenticate(
 	}
 
 	// Start the authentication.
-	/* NOT IN CURRICULUM: PCD_CommunicateWithPICC; approved existing RFID library transport. */
 	return PCD_CommunicateWithPICC(mfrc, PCD_MFAuthent, waitIRq, &sendData[0],
 								   sizeof(sendData), NULL, 0, 0, 0, false);
 } // End PCD_Authenticate()
@@ -1116,10 +1028,8 @@ StatusCode PCD_Authenticate(
  * Remember to call this function after communicating with an authenticated PICC
  * - otherwise no new communications can start.
  */
-/* NOT IN CURRICULUM: PCD_StopCrypto1; approved existing RFID library transport. */
 void PCD_StopCrypto1(MFRC522Ptr_t mfrc) {
 	// Clear MFCrypto1On bit
-	/* NOT IN CURRICULUM: PCD_ClearRegisterBitMask; approved existing RFID library transport. */
 	PCD_ClearRegisterBitMask(mfrc, Status2Reg, 0x08); // Status2Reg[7..0] bits
 													  // are: TempSensClear
 													  // I2CForceHS reserved
@@ -1146,7 +1056,6 @@ void PCD_StopCrypto1(MFRC522Ptr_t mfrc) {
  *
  * @return STATUS_OK on success, STATUS_??? otherwise.
  */
-/* NOT IN CURRICULUM: MIFARE_Read; approved existing RFID library transport. */
 StatusCode MIFARE_Read(MFRC522Ptr_t mfrc,
 					   uint8_t blockAddr, ///< MIFARE Classic: The block
 										  ///(0-0xff) number. MIFARE Ultralight:
@@ -1167,14 +1076,12 @@ StatusCode MIFARE_Read(MFRC522Ptr_t mfrc,
 	buffer[0] = PICC_CMD_MF_READ;
 	buffer[1] = blockAddr;
 	// Calculate CRC_A
-	/* NOT IN CURRICULUM: PCD_CalculateCRC; approved existing RFID library transport. */
 	result = PCD_CalculateCRC(mfrc, buffer, 2, &buffer[2]);
 	if (result != STATUS_OK) {
 		return result;
 	}
 
 	// Transmit the buffer and receive the response, validate CRC_A.
-	/* NOT IN CURRICULUM: PCD_TransceiveData; approved existing RFID library transport. */
 	return PCD_TransceiveData(mfrc, buffer, 4, buffer, bufferSize, NULL, 0,
 							  true);
 } // End MIFARE_Read()
@@ -1194,7 +1101,6 @@ StatusCode MIFARE_Read(MFRC522Ptr_t mfrc,
  * @return STATUS_OK on success, STATUS_??? otherwise.
  */
 StatusCode
-/* NOT IN CURRICULUM: MIFARE_Write; approved existing RFID library transport. */
 MIFARE_Write(MFRC522Ptr_t mfrc,
 			 uint8_t blockAddr, ///< MIFARE Classic: The block (0-0xff) number.
 								///MIFARE Ultralight: The page (2-15) to write
@@ -1215,7 +1121,6 @@ MIFARE_Write(MFRC522Ptr_t mfrc,
 	uint8_t cmdBuffer[2];
 	cmdBuffer[0] = PICC_CMD_MF_WRITE;
 	cmdBuffer[1] = blockAddr;
-	/* NOT IN CURRICULUM: PCD_MIFARE_Transceive; approved existing RFID library transport. */
 	result = PCD_MIFARE_Transceive(
 		mfrc, cmdBuffer, 2,
 		false); // Adds CRC_A and checks that the response is MF_ACK.
@@ -1224,7 +1129,6 @@ MIFARE_Write(MFRC522Ptr_t mfrc,
 	}
 
 	// Step 2: Transfer the data
-	/* NOT IN CURRICULUM: PCD_MIFARE_Transceive; approved existing RFID library transport. */
 	result = PCD_MIFARE_Transceive(
 		mfrc, buffer, bufferSize,
 		false); // Adds CRC_A and checks that the response is MF_ACK.
@@ -1516,7 +1420,6 @@ StatusCode PCD_NTAG216_AUTH(MFRC522Ptr_t mfrc, uint8_t *passWord,
  * @return STATUS_OK on success, STATUS_??? otherwise.
  */
 StatusCode
-/* NOT IN CURRICULUM: PCD_MIFARE_Transceive; approved existing RFID library transport. */
 PCD_MIFARE_Transceive(MFRC522Ptr_t mfrc,
 					  uint8_t *sendData, ///< Pointer to the data to transfer to
 										 ///the FIFO. Do NOT include the CRC_A.
@@ -1535,9 +1438,7 @@ PCD_MIFARE_Transceive(MFRC522Ptr_t mfrc,
 	}
 
 	// Copy sendData[] to cmdBuffer[] and add CRC_A
-	/* NOT IN CURRICULUM: memcpy; approved existing RFID library transport. */
 	memcpy(cmdBuffer, sendData, sendLen);
-	/* NOT IN CURRICULUM: PCD_CalculateCRC; approved existing RFID library transport. */
 	result = PCD_CalculateCRC(mfrc, cmdBuffer, sendLen, &cmdBuffer[sendLen]);
 	if (result != STATUS_OK) {
 		return result;
@@ -1548,7 +1449,6 @@ PCD_MIFARE_Transceive(MFRC522Ptr_t mfrc,
 	uint8_t waitIRq = 0x30; // RxIRq and IdleIRq
 	uint8_t cmdBufferSize = sizeof(cmdBuffer);
 	uint8_t validBits = 0;
-	/* NOT IN CURRICULUM: PCD_CommunicateWithPICC; approved existing RFID library transport. */
 	result = PCD_CommunicateWithPICC(mfrc, PCD_Transceive, waitIRq, cmdBuffer,
 									 sendLen, cmdBuffer, &cmdBufferSize,
 									 &validBits, 0, false);
@@ -1605,7 +1505,6 @@ const char *GetStatusCodeName(StatusCode code ///< One of theStatusCode enums.
  * @return PICC_Type
  */
 PICC_Type
-/* NOT IN CURRICULUM: PICC_GetType; approved existing RFID library transport. */
 PICC_GetType(uint8_t sak ///< The SAK uint8_t returned from PICC_Select().
 			 ) {
 	// http://www.nxp.com/documents/application_note/AN10833.pdf
@@ -1644,7 +1543,6 @@ PICC_GetType(uint8_t sak ///< The SAK uint8_t returned from PICC_Select().
  *
  * @return const char *
  */
-/* NOT IN CURRICULUM: PICC_GetTypeName; approved existing RFID library transport. */
 const char *PICC_GetTypeName(PICC_Type piccType ///< One of the PICC_Type enums.
 							 ) {
 	switch (piccType) {
@@ -2357,27 +2255,19 @@ bool PICC_IsNewCardPresent(MFRC522Ptr_t mfrc) {
  *
  * @return bool
  */
-/* NOT IN CURRICULUM: PICC_ReadCardSerial; approved existing RFID library transport. */
 bool PICC_ReadCardSerial(MFRC522Ptr_t mfrc) {
-	/* NOT IN CURRICULUM: PICC_Select; approved existing RFID library transport. */
 	StatusCode result = PICC_Select(mfrc, &(mfrc->uid), 0);
 	return (result == STATUS_OK);
 } // End
 
-/* NOT IN CURRICULUM: cs_select, inline; approved existing RFID library transport. */
 static inline void cs_select(const uint cs) {
-    /* NOT IN CURRICULUM: asm; approved existing RFID library transport. */
     asm volatile("nop \n nop \n nop");
     gpio_put(cs, 0); // Active low
-    /* NOT IN CURRICULUM: asm; approved existing RFID library transport. */
     asm volatile("nop \n nop \n nop");
 }
 
-/* NOT IN CURRICULUM: cs_deselect, inline; approved existing RFID library transport. */
 static inline void cs_deselect(const uint cs) {
-    /* NOT IN CURRICULUM: asm; approved existing RFID library transport. */
     asm volatile("nop \n nop \n nop");
     gpio_put(cs, 1);
-    /* NOT IN CURRICULUM: asm; approved existing RFID library transport. */
     asm volatile("nop \n nop \n nop");
 }
