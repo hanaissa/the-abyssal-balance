@@ -16,6 +16,8 @@ AppStatus rc522_init(void);
  * Remove the card fully from the antenna field before tapping it again.
  */
 AppStatus rc522_poll(RfidUid *uid);
+/* Last poll failure stage/status for the LCD diagnostic; no hardware access. */
+const char *rc522_scan_error(void);
 
 typedef struct {
     RfidUid uid;

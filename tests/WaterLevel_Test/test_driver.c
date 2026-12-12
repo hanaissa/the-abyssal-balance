@@ -25,13 +25,13 @@ int main(void) {
     CHECK(water_level_read_raw(NULL)==APP_ERROR);
     CHECK(water_level_get_last_raw(NULL)==APP_ERROR);
     CHECK(water_level_capture_calibration_point(NULL)==APP_ERROR);
-    CHECK(water_level_init()==APP_OK && adc_inits==1 && adc_pin==27);
+    CHECK(water_level_init()==APP_OK && adc_inits==1 && adc_pin==28);
     CHECK(water_level_is_calibrated());
     CHECK(water_level_get_last_raw(&raw)==APP_NOT_READY && raw==0);
     water_level_clear_calibration();
     feed(2050);
     CHECK(water_level_read(&level)==APP_NOT_READY && level==0 && sample_index==5);
-    CHECK(water_level_get_last_raw(&raw)==APP_OK && raw==2050 && adc_input==1);
+    CHECK(water_level_get_last_raw(&raw)==APP_OK && raw==2050 && adc_input==2);
     WaterLevelCalibrationPoint points[4]={{10,15,20},{1000,1050,1100},{2000,2050,2100},{3000,3050,3100}};
     CHECK(water_level_set_calibration(points)==APP_OK);
     const unsigned depths[]={0,500,750,1000};
@@ -93,8 +93,8 @@ int main(void) {
     feed(1050); CHECK(water_level_read(&level)==APP_NOT_READY && level==0);
     /* Init restores the owner-selected anchors in the production driver. */
     CHECK(water_level_init()==APP_OK);
-    const uint16_t anchor_raw[]={0,41,90,1850,1925,2000,2050,2099,2100,2101,4095};
-    const uint16_t anchor_level[]={0,0,0,500,625,750,875,998,1000,1000,1000};
+    const uint16_t anchor_raw[]={0, 25, 30, 37, 1856, 1913, 1988, 2006, 2025, 2062, 2112, 2208, 2304, 2322, 2340, 4095};
+    const uint16_t anchor_level[]={0, 0, 0, 0, 500, 500, 500, 622, 750, 750, 750, 875, 1000, 1000, 1000, 1000};
     for(unsigned i=0;i<sizeof anchor_raw/sizeof anchor_raw[0];++i) {
         feed(anchor_raw[i]);
         CHECK(water_level_read(&level)==APP_OK && level==anchor_level[i]);

@@ -1,6 +1,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include "WaterLevel.h"
+#include "AppConfig.h"
 
 static unsigned checks, failures;
 static uint16_t sample;
@@ -48,6 +49,21 @@ static void test_profile(const WaterLevelCalibrationPoint points[4]) {
     }
 }
 
+static void test_submission_raw_ranges(const uint16_t minimum[3], const uint16_t maximum[3]) {
+    const uint16_t targets[] = {500, 750, 1000};
+    check(WATER_LEVEL_TOLERANCE == 30u, "submission tolerance is 30 calibrated units");
+    for (unsigned i = 0; i < 3; ++i) {
+        for (unsigned raw = 0; raw <= 4095; ++raw) {
+            uint16_t level = 0;
+            check(water_level_from_raw((uint16_t)raw, &level) == APP_OK,
+                  "submission range uses the actual integer conversion");
+            bool accepted = water_level_within_tolerance(level, targets[i], WATER_LEVEL_TOLERANCE);
+            check(accepted == (raw >= minimum[i] && raw <= maximum[i]),
+                  "exact inclusive raw boundaries and every outside ADC value are verified");
+        }
+    }
+}
+
 int main(void) {
     uint16_t level = 999;
     water_level_clear_calibration();
@@ -59,15 +75,25 @@ int main(void) {
           "invalid raw code is rejected even without calibration");
     check(water_level_init() == APP_OK, "mock ADC initializes existing calibration");
     const WaterLevelCalibrationPoint defaults[4] = {
-        {1, 41, 90}, {1850, 1850, 1850}, {2000, 2000, 2000}, {2100, 2100, 2100}
+        {25, 30, 37}, {1856, 1913, 1988}, {2025, 2062, 2112}, {2304, 2322, 2340}
     };
+    for (unsigned i = 0; i < 4; ++i) {
+        const uint16_t levels[] = {0, 500, 750, 1000};
+        for (unsigned raw = defaults[i].minimum; raw <= defaults[i].maximum; ++raw) {
+            check(water_level_from_raw((uint16_t)raw, &level) == APP_OK && level == levels[i],
+                  "startup defaults restore every measured band without manual calibration");
+        }
+    }
     test_profile(defaults);
-    const uint16_t inputs[] = {0, 41, 90, 970, 1850, 1925, 2000, 2050, 2099, 2100, 4095};
-    const uint16_t expected[] = {0, 0, 0, 250, 500, 625, 750, 875, 998, 1000, 1000};
+    const uint16_t inputs[] = {0, 25, 30, 37, 1856, 1913, 1988, 2006, 2025, 2062, 2112, 2208, 2304, 2322, 2340, 4095};
+    const uint16_t expected[] = {0, 0, 0, 0, 500, 500, 500, 622, 750, 750, 750, 875, 1000, 1000, 1000, 1000};
     for (unsigned i = 0; i < sizeof inputs / sizeof inputs[0]; ++i) {
         check(water_level_from_raw(inputs[i], &level) == APP_OK && level == expected[i],
               "default anchors, interpolation and endpoint clamps are unchanged");
     }
+    const uint16_t default_minimum[] = {1746, 2021, 2281};
+    const uint16_t default_maximum[] = {1992, 2135, 4095};
+    test_submission_raw_ranges(default_minimum, default_maximum);
     level = 999;
     check(water_level_from_raw(65535u, &level) == APP_ERROR && level == 0,
           "out-of-range raw value is not silently clamped");
@@ -90,7 +116,7 @@ int main(void) {
     level = 999;
     check(water_level_from_raw(2000, &level) == APP_NOT_READY && level == 0,
           "clearing calibration invalidates subsequent conversions");
-    printf("Water conversion: %u checks, %u failures (all 4096 ADC codes, two profiles).\n",
+    printf("Water conversion: %u checks, %u failures (all 4096 ADC codes and submission boundaries).\n",
            checks, failures);
     return failures == 0 ? 0 : 1;
 }

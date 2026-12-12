@@ -1,5 +1,46 @@
 # Water sensor and LCD demonstration
 
+Current replacement-sensor LCD test: `WaterLevel_Test` uses direct 3V3 power,
+signal GP28 (physical pin 34, ADC2), and the selected first-30-second bands:
+dry 25..37 (center 30), 50% 1856..1988 (1913), 75% 2025..2112 (2062),
+full 2304..2340 (2322). Production and the LCD demo restore these same ranges after reboot.
+They are provisional: later readings drifted beyond them. The production
+application also uses GP28/ADC2 and +/-30 calibrated submission tolerance. The older calibration
+history below describes the previous sensor profile.
+
+## Direct-powered raw sensor diagnostic
+
+`WaterLevelRaw_Test` uses continuous 3V3 sensor power, common ground, and signal
+on GP28 (physical pin 34, ADC2). No transistor is used and no power-control GPIO
+is driven. It prints an unfiltered `RAW sample=N raw=N` every 500 ms over USB
+serial at 115200. Calibration is disabled for this diagnostic. Record 60 seconds
+at each fixed depth before deciding on new calibration bands. Closing serial
+does not disconnect the sensor's physical 3V3 supply.
+
+## Switched-power sensor-only diagnostic
+
+`WaterLevelPower_Test` is a separate raw-ADC diagnostic for the owner's NPN
+ground-switch wiring. Disconnect all camera wires: GP0 (physical pin 1) drives
+the transistor base through 470 ohms, with a 10k base-to-ground pulldown.
+The verified emitter connects to Pico ground, collector to sensor minus,
+sensor plus to 3V3, and signal to GP28 (physical pin 34, ADC2). This diagnostic
+overrides the ADC GPIO; the production application retains GP27/ADC1.
+Verify the actual transistor pinout.
+The signal stays connected while sensor ground is switched; off-state ADC
+values are not valid measurements and this is an experiment, not a validated
+power-isolation circuit.
+
+Build `WaterLevelPower_Test` and load its UF2. Open USB serial at 115200.
+For the stability check, the diagnostic powers on, waits 100 ms, takes one
+unfiltered raw ADC sample, then switches off for 400 ms (about two samples per
+second, 20% on time). These timings are experimental until a fixed-depth drift
+test is complete. Production filtering and calibration are unchanged.
+Every measurement prints `PULSED sample=N raw=N`.
+No old sensor calibration is applied, and no RFID tap is needed. It holds GP0
+low while waiting for a serial connection. Compare several minutes at a fixed
+depth before selecting timing or calibration. The LCD and pumps are not used.
+This target does not alter the production application's camera pin assignment.
+
 `WaterLevel_Test` builds the existing `lcd_demo.c` unchanged, including RFID and
 calibration.
 
@@ -10,13 +51,13 @@ these APIs; it contains no sensor conversion or filtering implementation.
 ## Current behavior
 
 Update: the owner-selected defaults now live in `drivers/water/WaterLevel.c`
-and are applied by `water_level_init()`: dry ADC 1..90, 50% at 1850,
-75% at 2000, full at 2100. Gaps interpolate and readings above 2100 clamp
+and are applied by `water_level_init()`: dry ADC 19..32, 50% at 1861..1883,
+75% at 2033..2061, full at 2224..2243. Gaps interpolate and readings above 2243 clamp
 to 1000. Both test firmwares use the production conversion; the serial test
 prints raw ADC, scaled units and percentage. The LCD demo starts ready to
 read a card; manual calibration with `0,5,7,1` remains optional. Reboot
-restores these defaults. These settings are requested anchors, not new bench
-measurements. The fresh-calibration procedure and RAM-session evidence below
+restores these defaults. These ranges were measured from the sensor on 2026-12-11;
+centers were 24, 1874, 2052 and 2231 respectively. The fresh-calibration procedure and RAM-session evidence below
 describe the earlier behavior; custom calibration still lasts only until reboot.
 
 The old fixed calibration and 2044-count full-scale threshold have been removed.

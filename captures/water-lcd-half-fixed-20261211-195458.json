@@ -1,0 +1,802 @@
+{
+  "depth": "50_percent",
+  "target": 500,
+  "comparison_tolerance_calibrated": 30,
+  "readings": [
+    {
+      "seconds": 0.276,
+      "uptime_ms": 158930,
+      "raw": 2195,
+      "current": 858,
+      "within_30": false
+    },
+    {
+      "seconds": 0.888,
+      "uptime_ms": 159543,
+      "raw": 2200,
+      "current": 865,
+      "within_30": false
+    },
+    {
+      "seconds": 1.501,
+      "uptime_ms": 160155,
+      "raw": 2204,
+      "current": 870,
+      "within_30": false
+    },
+    {
+      "seconds": 2.114,
+      "uptime_ms": 160768,
+      "raw": 2202,
+      "current": 867,
+      "within_30": false
+    },
+    {
+      "seconds": 2.726,
+      "uptime_ms": 161381,
+      "raw": 2197,
+      "current": 861,
+      "within_30": false
+    },
+    {
+      "seconds": 3.339,
+      "uptime_ms": 161994,
+      "raw": 2190,
+      "current": 852,
+      "within_30": false
+    },
+    {
+      "seconds": 3.953,
+      "uptime_ms": 162606,
+      "raw": 2188,
+      "current": 849,
+      "within_30": false
+    },
+    {
+      "seconds": 4.565,
+      "uptime_ms": 163219,
+      "raw": 2188,
+      "current": 849,
+      "within_30": false
+    },
+    {
+      "seconds": 5.13,
+      "uptime_ms": 163785,
+      "raw": 2184,
+      "current": 844,
+      "within_30": false
+    },
+    {
+      "seconds": 5.743,
+      "uptime_ms": 164398,
+      "raw": 2197,
+      "current": 861,
+      "within_30": false
+    },
+    {
+      "seconds": 6.356,
+      "uptime_ms": 165010,
+      "raw": 2182,
+      "current": 841,
+      "within_30": false
+    },
+    {
+      "seconds": 6.969,
+      "uptime_ms": 165623,
+      "raw": 2181,
+      "current": 840,
+      "within_30": false
+    },
+    {
+      "seconds": 7.581,
+      "uptime_ms": 166236,
+      "raw": 2184,
+      "current": 844,
+      "within_30": false
+    },
+    {
+      "seconds": 8.194,
+      "uptime_ms": 166849,
+      "raw": 2186,
+      "current": 846,
+      "within_30": false
+    },
+    {
+      "seconds": 8.807,
+      "uptime_ms": 167461,
+      "raw": 2174,
+      "current": 831,
+      "within_30": false
+    },
+    {
+      "seconds": 9.42,
+      "uptime_ms": 168074,
+      "raw": 2168,
+      "current": 823,
+      "within_30": false
+    },
+    {
+      "seconds": 10.032,
+      "uptime_ms": 168687,
+      "raw": 2184,
+      "current": 844,
+      "within_30": false
+    },
+    {
+      "seconds": 10.645,
+      "uptime_ms": 169300,
+      "raw": 2170,
+      "current": 826,
+      "within_30": false
+    },
+    {
+      "seconds": 11.258,
+      "uptime_ms": 169912,
+      "raw": 2171,
+      "current": 827,
+      "within_30": false
+    },
+    {
+      "seconds": 11.871,
+      "uptime_ms": 170525,
+      "raw": 2165,
+      "current": 819,
+      "within_30": false
+    },
+    {
+      "seconds": 12.483,
+      "uptime_ms": 171138,
+      "raw": 2174,
+      "current": 831,
+      "within_30": false
+    },
+    {
+      "seconds": 13.096,
+      "uptime_ms": 171751,
+      "raw": 2170,
+      "current": 826,
+      "within_30": false
+    },
+    {
+      "seconds": 13.709,
+      "uptime_ms": 172363,
+      "raw": 2166,
+      "current": 820,
+      "within_30": false
+    },
+    {
+      "seconds": 14.322,
+      "uptime_ms": 172976,
+      "raw": 2174,
+      "current": 831,
+      "within_30": false
+    },
+    {
+      "seconds": 14.934,
+      "uptime_ms": 173589,
+      "raw": 2181,
+      "current": 840,
+      "within_30": false
+    },
+    {
+      "seconds": 15.547,
+      "uptime_ms": 174202,
+      "raw": 2158,
+      "current": 810,
+      "within_30": false
+    },
+    {
+      "seconds": 16.16,
+      "uptime_ms": 174814,
+      "raw": 2156,
+      "current": 807,
+      "within_30": false
+    },
+    {
+      "seconds": 16.773,
+      "uptime_ms": 175427,
+      "raw": 2157,
+      "current": 809,
+      "within_30": false
+    },
+    {
+      "seconds": 17.385,
+      "uptime_ms": 176040,
+      "raw": 2144,
+      "current": 792,
+      "within_30": false
+    },
+    {
+      "seconds": 17.998,
+      "uptime_ms": 176653,
+      "raw": 2157,
+      "current": 809,
+      "within_30": false
+    },
+    {
+      "seconds": 18.611,
+      "uptime_ms": 177265,
+      "raw": 2156,
+      "current": 807,
+      "within_30": false
+    },
+    {
+      "seconds": 19.224,
+      "uptime_ms": 177878,
+      "raw": 2150,
+      "current": 799,
+      "within_30": false
+    },
+    {
+      "seconds": 19.836,
+      "uptime_ms": 178491,
+      "raw": 2148,
+      "current": 797,
+      "within_30": false
+    },
+    {
+      "seconds": 20.449,
+      "uptime_ms": 179104,
+      "raw": 2153,
+      "current": 803,
+      "within_30": false
+    },
+    {
+      "seconds": 21.062,
+      "uptime_ms": 179716,
+      "raw": 2139,
+      "current": 785,
+      "within_30": false
+    },
+    {
+      "seconds": 21.674,
+      "uptime_ms": 180329,
+      "raw": 2152,
+      "current": 802,
+      "within_30": false
+    },
+    {
+      "seconds": 22.287,
+      "uptime_ms": 180942,
+      "raw": 2153,
+      "current": 803,
+      "within_30": false
+    },
+    {
+      "seconds": 22.9,
+      "uptime_ms": 181555,
+      "raw": 2136,
+      "current": 781,
+      "within_30": false
+    },
+    {
+      "seconds": 23.512,
+      "uptime_ms": 182167,
+      "raw": 2139,
+      "current": 785,
+      "within_30": false
+    },
+    {
+      "seconds": 24.126,
+      "uptime_ms": 182780,
+      "raw": 2129,
+      "current": 772,
+      "within_30": false
+    },
+    {
+      "seconds": 24.738,
+      "uptime_ms": 183393,
+      "raw": 2137,
+      "current": 783,
+      "within_30": false
+    },
+    {
+      "seconds": 25.35,
+      "uptime_ms": 184006,
+      "raw": 2136,
+      "current": 781,
+      "within_30": false
+    },
+    {
+      "seconds": 25.964,
+      "uptime_ms": 184618,
+      "raw": 2138,
+      "current": 784,
+      "within_30": false
+    },
+    {
+      "seconds": 26.576,
+      "uptime_ms": 185231,
+      "raw": 2121,
+      "current": 762,
+      "within_30": false
+    },
+    {
+      "seconds": 27.189,
+      "uptime_ms": 185844,
+      "raw": 2124,
+      "current": 766,
+      "within_30": false
+    },
+    {
+      "seconds": 27.802,
+      "uptime_ms": 186457,
+      "raw": 2126,
+      "current": 768,
+      "within_30": false
+    },
+    {
+      "seconds": 28.414,
+      "uptime_ms": 187069,
+      "raw": 2122,
+      "current": 763,
+      "within_30": false
+    },
+    {
+      "seconds": 29.027,
+      "uptime_ms": 187682,
+      "raw": 2120,
+      "current": 760,
+      "within_30": false
+    },
+    {
+      "seconds": 29.64,
+      "uptime_ms": 188295,
+      "raw": 2123,
+      "current": 764,
+      "within_30": false
+    },
+    {
+      "seconds": 30.253,
+      "uptime_ms": 188908,
+      "raw": 2124,
+      "current": 766,
+      "within_30": false
+    },
+    {
+      "seconds": 30.865,
+      "uptime_ms": 189520,
+      "raw": 2118,
+      "current": 758,
+      "within_30": false
+    },
+    {
+      "seconds": 31.478,
+      "uptime_ms": 190133,
+      "raw": 2117,
+      "current": 757,
+      "within_30": false
+    },
+    {
+      "seconds": 32.091,
+      "uptime_ms": 190746,
+      "raw": 2115,
+      "current": 754,
+      "within_30": false
+    },
+    {
+      "seconds": 32.704,
+      "uptime_ms": 191359,
+      "raw": 2104,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 33.316,
+      "uptime_ms": 191971,
+      "raw": 2109,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 33.882,
+      "uptime_ms": 192537,
+      "raw": 2116,
+      "current": 755,
+      "within_30": false
+    },
+    {
+      "seconds": 34.495,
+      "uptime_ms": 193150,
+      "raw": 2114,
+      "current": 753,
+      "within_30": false
+    },
+    {
+      "seconds": 35.107,
+      "uptime_ms": 193762,
+      "raw": 2110,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 35.72,
+      "uptime_ms": 194375,
+      "raw": 2116,
+      "current": 755,
+      "within_30": false
+    },
+    {
+      "seconds": 36.332,
+      "uptime_ms": 194988,
+      "raw": 2112,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 36.945,
+      "uptime_ms": 195601,
+      "raw": 2100,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 37.511,
+      "uptime_ms": 196166,
+      "raw": 2105,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 38.076,
+      "uptime_ms": 196732,
+      "raw": 2109,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 38.643,
+      "uptime_ms": 197298,
+      "raw": 2097,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 39.208,
+      "uptime_ms": 197863,
+      "raw": 2113,
+      "current": 751,
+      "within_30": false
+    },
+    {
+      "seconds": 39.821,
+      "uptime_ms": 198476,
+      "raw": 2101,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 40.434,
+      "uptime_ms": 199089,
+      "raw": 2094,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 40.999,
+      "uptime_ms": 199654,
+      "raw": 2101,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 41.565,
+      "uptime_ms": 200220,
+      "raw": 2093,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 42.131,
+      "uptime_ms": 200786,
+      "raw": 2092,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 42.696,
+      "uptime_ms": 201351,
+      "raw": 2086,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 43.262,
+      "uptime_ms": 201917,
+      "raw": 2086,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 43.827,
+      "uptime_ms": 202483,
+      "raw": 2093,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 44.393,
+      "uptime_ms": 203048,
+      "raw": 2078,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 44.959,
+      "uptime_ms": 203614,
+      "raw": 2085,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 45.525,
+      "uptime_ms": 204180,
+      "raw": 2072,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 46.09,
+      "uptime_ms": 204745,
+      "raw": 2073,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 46.656,
+      "uptime_ms": 205311,
+      "raw": 2070,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 47.221,
+      "uptime_ms": 205877,
+      "raw": 2082,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 47.787,
+      "uptime_ms": 206442,
+      "raw": 2058,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 48.352,
+      "uptime_ms": 207008,
+      "raw": 2068,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 48.919,
+      "uptime_ms": 207573,
+      "raw": 2064,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 49.483,
+      "uptime_ms": 208139,
+      "raw": 2058,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 50.049,
+      "uptime_ms": 208705,
+      "raw": 2068,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 50.615,
+      "uptime_ms": 209270,
+      "raw": 2056,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 51.181,
+      "uptime_ms": 209836,
+      "raw": 2061,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 51.746,
+      "uptime_ms": 210402,
+      "raw": 2058,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 52.312,
+      "uptime_ms": 210967,
+      "raw": 2058,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 52.878,
+      "uptime_ms": 211533,
+      "raw": 2049,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 53.443,
+      "uptime_ms": 212099,
+      "raw": 2043,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 54.008,
+      "uptime_ms": 212664,
+      "raw": 2048,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 54.574,
+      "uptime_ms": 213230,
+      "raw": 2042,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 55.14,
+      "uptime_ms": 213796,
+      "raw": 2038,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 55.706,
+      "uptime_ms": 214361,
+      "raw": 2033,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 56.271,
+      "uptime_ms": 214927,
+      "raw": 2041,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 56.837,
+      "uptime_ms": 215493,
+      "raw": 2031,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 57.402,
+      "uptime_ms": 216058,
+      "raw": 2037,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 57.968,
+      "uptime_ms": 216624,
+      "raw": 2018,
+      "current": 703,
+      "within_30": false
+    },
+    {
+      "seconds": 58.581,
+      "uptime_ms": 217237,
+      "raw": 2041,
+      "current": 750,
+      "within_30": false
+    },
+    {
+      "seconds": 59.193,
+      "uptime_ms": 217849,
+      "raw": 2024,
+      "current": 743,
+      "within_30": false
+    },
+    {
+      "seconds": 59.806,
+      "uptime_ms": 218462,
+      "raw": 2031,
+      "current": 750,
+      "within_30": false
+    }
+  ],
+  "messages": [
+    "Target: 500 | Current: 858 | Raw ADC: 2195 | Within +/-3: no",
+    "Target: 500 | Current: 865 | Raw ADC: 2200 | Within +/-3: no",
+    "Target: 500 | Current: 870 | Raw ADC: 2204 | Within +/-3: no",
+    "Target: 500 | Current: 867 | Raw ADC: 2202 | Within +/-3: no",
+    "Target: 500 | Current: 861 | Raw ADC: 2197 | Within +/-3: no",
+    "Target: 500 | Current: 852 | Raw ADC: 2190 | Within +/-3: no",
+    "Target: 500 | Current: 849 | Raw ADC: 2188 | Within +/-3: no",
+    "Target: 500 | Current: 844 | Raw ADC: 2184 | Within +/-3: no",
+    "Target: 500 | Current: 861 | Raw ADC: 2197 | Within +/-3: no",
+    "Target: 500 | Current: 841 | Raw ADC: 2182 | Within +/-3: no",
+    "Target: 500 | Current: 840 | Raw ADC: 2181 | Within +/-3: no",
+    "Target: 500 | Current: 844 | Raw ADC: 2184 | Within +/-3: no",
+    "Target: 500 | Current: 846 | Raw ADC: 2186 | Within +/-3: no",
+    "Target: 500 | Current: 831 | Raw ADC: 2174 | Within +/-3: no",
+    "Target: 500 | Current: 823 | Raw ADC: 2168 | Within +/-3: no",
+    "Target: 500 | Current: 844 | Raw ADC: 2184 | Within +/-3: no",
+    "Target: 500 | Current: 826 | Raw ADC: 2170 | Within +/-3: no",
+    "Target: 500 | Current: 827 | Raw ADC: 2171 | Within +/-3: no",
+    "Target: 500 | Current: 819 | Raw ADC: 2165 | Within +/-3: no",
+    "Target: 500 | Current: 831 | Raw ADC: 2174 | Within +/-3: no",
+    "Target: 500 | Current: 826 | Raw ADC: 2170 | Within +/-3: no",
+    "Target: 500 | Current: 820 | Raw ADC: 2166 | Within +/-3: no",
+    "Target: 500 | Current: 831 | Raw ADC: 2174 | Within +/-3: no",
+    "Target: 500 | Current: 840 | Raw ADC: 2181 | Within +/-3: no",
+    "Target: 500 | Current: 810 | Raw ADC: 2158 | Within +/-3: no",
+    "Target: 500 | Current: 807 | Raw ADC: 2156 | Within +/-3: no",
+    "Target: 500 | Current: 809 | Raw ADC: 2157 | Within +/-3: no",
+    "Target: 500 | Current: 792 | Raw ADC: 2144 | Within +/-3: no",
+    "Target: 500 | Current: 809 | Raw ADC: 2157 | Within +/-3: no",
+    "Target: 500 | Current: 807 | Raw ADC: 2156 | Within +/-3: no",
+    "Target: 500 | Current: 799 | Raw ADC: 2150 | Within +/-3: no",
+    "Target: 500 | Current: 797 | Raw ADC: 2148 | Within +/-3: no",
+    "Target: 500 | Current: 803 | Raw ADC: 2153 | Within +/-3: no",
+    "Target: 500 | Current: 785 | Raw ADC: 2139 | Within +/-3: no",
+    "Target: 500 | Current: 802 | Raw ADC: 2152 | Within +/-3: no",
+    "Target: 500 | Current: 803 | Raw ADC: 2153 | Within +/-3: no",
+    "Target: 500 | Current: 781 | Raw ADC: 2136 | Within +/-3: no",
+    "Target: 500 | Current: 785 | Raw ADC: 2139 | Within +/-3: no",
+    "Target: 500 | Current: 772 | Raw ADC: 2129 | Within +/-3: no",
+    "Target: 500 | Current: 783 | Raw ADC: 2137 | Within +/-3: no",
+    "Target: 500 | Current: 781 | Raw ADC: 2136 | Within +/-3: no",
+    "Target: 500 | Current: 784 | Raw ADC: 2138 | Within +/-3: no",
+    "Target: 500 | Current: 762 | Raw ADC: 2121 | Within +/-3: no",
+    "Target: 500 | Current: 766 | Raw ADC: 2124 | Within +/-3: no",
+    "Target: 500 | Current: 768 | Raw ADC: 2126 | Within +/-3: no",
+    "Target: 500 | Current: 763 | Raw ADC: 2122 | Within +/-3: no",
+    "Target: 500 | Current: 760 | Raw ADC: 2120 | Within +/-3: no",
+    "Target: 500 | Current: 764 | Raw ADC: 2123 | Within +/-3: no",
+    "Target: 500 | Current: 766 | Raw ADC: 2124 | Within +/-3: no",
+    "Target: 500 | Current: 758 | Raw ADC: 2118 | Within +/-3: no",
+    "Target: 500 | Current: 757 | Raw ADC: 2117 | Within +/-3: no",
+    "Target: 500 | Current: 754 | Raw ADC: 2115 | Within +/-3: no",
+    "Target: 500 | Current: 750 | Raw ADC: 2104 | Within +/-3: no",
+    "Target: 500 | Current: 755 | Raw ADC: 2116 | Within +/-3: no",
+    "Target: 500 | Current: 753 | Raw ADC: 2114 | Within +/-3: no",
+    "Target: 500 | Current: 750 | Raw ADC: 2110 | Within +/-3: no",
+    "Target: 500 | Current: 755 | Raw ADC: 2116 | Within +/-3: no",
+    "Target: 500 | Current: 750 | Raw ADC: 2112 | Within +/-3: no",
+    "Target: 500 | Current: 751 | Raw ADC: 2113 | Within +/-3: no",
+    "Target: 500 | Current: 750 | Raw ADC: 2101 | Within +/-3: no",
+    "Target: 500 | Current: 703 | Raw ADC: 2018 | Within +/-3: no",
+    "Target: 500 | Current: 750 | Raw ADC: 2041 | Within +/-3: no",
+    "Target: 500 | Current: 743 | Raw ADC: 2024 | Within +/-3: no",
+    "Target: 500 | Current: 750 | Raw ADC: 2031 | Within +/-3: no"
+  ],
+  "summary": {
+    "samples": 101,
+    "raw_min": 2018,
+    "raw_max": 2204,
+    "level_min": 703,
+    "level_max": 870,
+    "first": {
+      "seconds": 0.276,
+      "uptime_ms": 158930,
+      "raw": 2195,
+      "current": 858,
+      "within_30": false
+    },
+    "last": {
+      "seconds": 59.806,
+      "uptime_ms": 218462,
+      "raw": 2031,
+      "current": 750,
+      "within_30": false
+    },
+    "within_30_count": 0
+  }
+}

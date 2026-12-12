@@ -1,101 +1,14 @@
-"""Read text from a saved image or a verified USB camera frame."""
+"""USB webcam OCR on the laptop; Pico exchanges request IDs and text only."""
 import argparse
 from datetime import datetime
 from pathlib import Path
 import re
 import secrets
 import shutil
-import struct
 import time
 import zlib
 
-
-def read_exact(stream, count, deadline):
-    result = bytearray()
-    while len(result) < count:
-        if time.monotonic() > deadline:
-            raise TimeoutError('Image receive deadline expired')
-        block = stream.read(count - len(result))
-        if not block:
-            raise TimeoutError('Serial read timed out or image was truncated')
-        result.extend(block)
-    return bytes(result)
-
-
-def receive_frame(stream, deadline, log=print, on_ready=None, on_ocr_ready=None):
-    while time.monotonic() < deadline:
-        line = bytearray()
-        while not line.endswith(b'\n'):
-            line.extend(read_exact(stream, 1, deadline))
-            if len(line) > 512:
-                raise ValueError('Oversized header; wrong firmware or serial stream')
-        if line.startswith(b'ERROR'):
-            raise RuntimeError(line.decode('ascii', errors='replace').strip())
-        match = re.fullmatch(rb'ABYSSAL_RGB565 1 (\d+) (\d+) (\d+) ([0-9A-Fa-f]{8})\r?\n', line)
-        if match:
-            width, height, size = map(int, match.groups()[:3])
-            if (width, height, size) not in ((160, 120, 38400), (320, 240, 153600)):
-                raise ValueError('Unexpected dimensions/length; refusing malformed frame')
-            payload = read_exact(stream, size, deadline)
-            if zlib.crc32(payload) != int(match[4], 16):
-                raise ValueError('CRC32 mismatch; image was not saved')
-            if read_exact(stream, 12, deadline) != b'\nEND_RGB565\n':
-                raise ValueError('Invalid frame trailer')
-            return width, height, payload
-        text = line.decode('ascii', errors='replace').strip()
-        if text:
-            log(text)
-        if text.startswith('Send c after'):
-            if on_ocr_ready and text.endswith('OCR1 supported.'):
-                on_ocr_ready()
-            elif on_ready:
-                on_ready()
-    raise TimeoutError('No image header received')
-
-
-def rgb565_to_bgr(payload, byte_order='big'):
-    if len(payload) % 2:
-        raise ValueError('RGB565 payload has an odd byte count')
-    result = bytearray(len(payload) // 2 * 3)
-    for i, (pixel,) in enumerate(struct.iter_unpack('>H' if byte_order == 'big' else '<H', payload)):
-        result[i*3:i*3+3] = bytes(((pixel & 31) * 255 // 31,
-                                 ((pixel >> 5) & 63) * 255 // 63,
-                                 ((pixel >> 11) & 31) * 255 // 31))
-    return bytes(result)
-
-
 CAPTURES = Path(__file__).resolve().parents[2] / 'captures'
-
-
-def save_capture(payload, png_bytes, output=None):
-    """Reserve both filenames exclusively so an existing file is never replaced."""
-    root = CAPTURES.resolve()
-    if output is None:
-        output = Path(datetime.now().strftime('capture-%Y%m%d-%H%M%S-%f.png'))
-    target = (root / output).resolve()
-    if root not in target.parents or target.suffix.lower() != '.png':
-        raise ValueError('Output must be a .png path inside captures/')
-    target.parent.mkdir(parents=True, exist_ok=True)
-
-    suffix = 0
-    while True:
-        png = target if suffix == 0 else target.with_name(f'{target.stem}-{suffix}.png')
-        raw = png.with_suffix('.rgb565')
-        created = []
-        try:
-            with png.open('xb') as image:
-                created.append(png)
-                with raw.open('xb') as frame:
-                    created.append(raw)
-                    frame.write(payload)
-                    image.write(png_bytes)
-            return png, raw
-        except OSError as error:
-            for path in created:
-                path.unlink()
-            if not isinstance(error, FileExistsError):
-                raise
-            suffix += 1
 
 
 def generate_test_image(text):
@@ -134,7 +47,7 @@ def generate_test_image(text):
         return path
 
 
-def recognize_text(bgr):
+def recognize_text(bgr, timeout=20):
     """Return the display status and complete one-line text from image pixels."""
     import cv2
     import pytesseract
@@ -145,7 +58,7 @@ def recognize_text(bgr):
         pytesseract.pytesseract.tesseract_cmd = str(installed)
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     result = pytesseract.image_to_data(gray, lang='eng', config='--psm 11',
-                                       output_type=pytesseract.Output.DICT, timeout=20)
+                                       output_type=pytesseract.Output.DICT, timeout=timeout)
     words = [(word, float(score)) for word, score in zip(result['text'], result['conf'])
              if word.strip()]
     text = ' '.join(word for word, score in words)
@@ -182,7 +95,10 @@ def wait_control(port, expected, deadline):
     line = bytearray()
     discard = False
     while time.monotonic() < deadline:
-        byte = read_exact(port, 1, deadline)[0]
+        block = port.read(1)
+        if not block:
+            continue
+        byte = block[0]
         if byte == 10:
             if not discard and bytes(line).removesuffix(b'\r') == expected:
                 return
@@ -214,67 +130,84 @@ def synchronize(port, sync_id, request_id, deadline):
     write_message(port, f'C {request_id}\n'.encode('ascii'))
 
 
-def process_frame(args, cv2, np, width, height, payload):
-    """Existing saving/display/recognition path, shared by both CLI modes."""
-    bgr = np.frombuffer(rgb565_to_bgr(payload, args.byte_order), dtype=np.uint8).reshape(height, width, 3)
-    ok, encoded = cv2.imencode('.png', bgr)
+def process_webcam(args, cv2):
+    """Capture fresh laptop-owned pixels; no Pico camera or RGB565 transfer."""
+    import os
+    backend = cv2.CAP_DSHOW if os.name == 'nt' else cv2.CAP_ANY
+    camera = cv2.VideoCapture(args.webcam_index, backend)
+    try:
+        if not camera.isOpened():
+            raise OSError(f'USB webcam {args.webcam_index} unavailable; check --webcam-index')
+        camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
+        camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
+        # Open only for this request, discard initial frames, then OCR fresh pixels.
+        frame = None
+        for _ in range(6):
+            ok, frame = camera.read()
+            if not ok or frame is None:
+                raise OSError('USB webcam failed to capture a frame')
+    finally:
+        camera.release()
+    ok, encoded = cv2.imencode('.png', frame)
     if not ok:
-        raise OSError('OpenCV failed to encode image')
-    png_path, raw_path = save_capture(payload, encoded, args.output)
-    print(f'Saved {width}x{height} PNG: {png_path}')
-    print(f'Raw sensor bytes (CRC32 verified): {raw_path}')
+        raise OSError('OpenCV failed to encode webcam image')
+    root = CAPTURES.resolve()
+    name = args.output or Path(datetime.now().strftime('webcam-%Y%m%d-%H%M%S-%f.png'))
+    target = (root / name).resolve()
+    if root not in target.parents or target.suffix.lower() != '.png':
+        raise ValueError('Output must be a .png path inside captures/')
+    target.parent.mkdir(parents=True, exist_ok=True)
+    suffix = 0
+    while True:
+        path = target if suffix == 0 else target.with_name(f'{target.stem}-{suffix}.png')
+        try:
+            with path.open('xb') as image:
+                image.write(encoded.tobytes())
+            break
+        except FileExistsError:
+            suffix += 1
     if not args.no_display:
-        cv2.namedWindow('Abyssal Balance - OV7670', cv2.WINDOW_NORMAL)
-        cv2.imshow('Abyssal Balance - OV7670', bgr)
+        cv2.namedWindow('Abyssal Balance - USB webcam', cv2.WINDOW_NORMAL)
+        cv2.imshow('Abyssal Balance - USB webcam', frame)
         cv2.waitKey(1)
-    status, text = recognize_text(bgr)
-    return png_path, status, text
+    # Fit the existing Pico OCR/UV deadlines; other OCR modes retain 20 seconds.
+    status, text = recognize_text(frame, timeout=8)
+    return path, status, text
 
 
-def repeat_sessions(args, serial, cv2, np):
-    """Wait for a correct game submission or an operator-authorized capture."""
+def repeat_sessions(args, serial, cv2):
+    """Automatically capture the USB webcam after each correct game submission."""
     port = None
     previous = ('', '')
     try:
         while True:
-            if not args.game:
-                try:
-                    answer = input('Enter to authorize a NEW capture, or q to quit: ')
-                except EOFError:
-                    break
-                if answer.strip().lower() == 'q':
-                    break
-                if answer.strip():
-                    continue
             try:
                 if port is None:
-                    port = serial.Serial(args.port, 115200, timeout=60, write_timeout=3)
+                    port = serial.Serial(args.port, 115200, timeout=0.2, write_timeout=3)
                     port.dtr = True
-                    if args.game:
-                        print('Waiting for a correct submission on the Pico.')
-                if args.game:
-                    try:
-                        wait_control(port, b'REWARD1', time.monotonic() + 60)
-                    except TimeoutError:
-                        continue
+                    print('Waiting for a correct submission on the Pico.', flush=True)
+                try:
+                    wait_control(port, b'REWARD1', time.monotonic() + 60)
+                except TimeoutError:
+                    continue
                 sync_id = secrets.token_hex(8).upper()
                 request_id = secrets.token_hex(8).upper()
                 if sync_id in previous or request_id in previous or sync_id == request_id:
-                    print('Random ID collision; start a new round or authorize another capture.')
                     continue
                 previous = (sync_id, request_id)
-                deadline = time.monotonic()+120
-                synchronize(port, sync_id, request_id, deadline)
-                width, height, payload = receive_frame(port, deadline)
+                synchronize(port, sync_id, request_id, time.monotonic() + 3)
+                wait_control(port, f'WEBCAM1 {request_id}'.encode('ascii'), time.monotonic() + 3)
                 status, text = 'failed', ''
                 try:
-                    png_path, status, text = process_frame(args, cv2, np, width, height, payload)
-                    print(f'Image: {png_path}')
+                    path, status, text = process_webcam(args, cv2)
+                    print(f'Image: {path}', flush=True)
                 finally:
-                    write_message(port, response_packet(request_id,zlib.crc32(payload),status,text))
-                print(f'OCR {status} ({len(text)} characters): {ascii(text)}')
+                    # No Pico image exists: frame CRC is zero. Packet CRC and fresh
+                    # request ID still validate the reply against this submission.
+                    write_message(port, response_packet(request_id, 0, status, text))
+                print(f'OCR {status} ({len(text)} characters): {ascii(text)}', flush=True)
             except (OSError, ValueError, RuntimeError, cv2.error) as error:
-                print(f'Session cancelled/failed: {error}. No automatic retry.')
+                print(f'Webcam session failed: {error}', flush=True)
                 if port is not None:
                     port.close()
                     port = None
@@ -283,73 +216,45 @@ def repeat_sessions(args, serial, cv2, np):
             port.close()
         if not args.no_display:
             cv2.destroyAllWindows()
-    return 0
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
-    source.add_argument('--port', default='COM3')
-    source.add_argument('--generate', metavar='TEXT', help='Save a synthetic PNG in captures/test-images/')
-    source.add_argument('--image', type=Path, help='Read an existing image offline')
-    parser.add_argument('--output', type=Path, help='Optional PNG path relative to captures/; collisions get a numeric suffix')
-    parser.add_argument('--byte-order', choices=('big', 'little'), default='big',
-                        help='Default big; verify pixel alignment and colors using known objects')
+    source.add_argument('--game', action='store_true', help='Serve automatic Pico gameplay webcam requests')
+    source.add_argument('--image', type=Path, help='Recognize an existing image offline')
+    source.add_argument('--generate', metavar='TEXT', help='Generate a printed OCR sample')
+    parser.add_argument('--port', default='COM3')
+    parser.add_argument('--webcam-index', type=int, default=1)
+    parser.add_argument('--output', type=Path, help='PNG path relative to captures/')
     parser.add_argument('--no-display', action='store_true')
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--repeat', action='store_true', help='Acknowledged sessions; authorize each capture interactively')
-    mode.add_argument('--game', action='store_true', help='Wait for correct Pico submissions and process their rewards')
-    parser.add_argument('--color-bars', action='store_true', help='Capture the sensor internal pattern, not a photo')
     args = parser.parse_args()
-    if (args.repeat or args.game) and (args.image or args.generate is not None or args.color_bars):
-        parser.error("--repeat and --game require live camera sessions")
     try:
-        import serial
         import cv2
-        import numpy as np
-    except ImportError as error:
-        parser.exit(1, f'Missing dependency: {error}. Install requirements.txt in your camera venv.\n')
-    try:
         if args.generate is not None:
             print(f'Saved synthetic image: {generate_test_image(args.generate)}')
             return 0
         if args.image:
-            png_path = args.image.resolve()
-            bgr = cv2.imread(str(png_path))
-            if bgr is None:
-                raise ValueError(f'Cannot read image: {png_path}')
-            status, text = recognize_text(bgr)
+            path = args.image.resolve()
+            frame = cv2.imread(str(path))
+            if frame is None:
+                raise ValueError(f'Cannot read image: {path}')
+            status, text = recognize_text(frame)
+        elif args.game:
+            import serial
+            repeat_sessions(args, serial, cv2)
+            return 0
         else:
-            print('Keep pump supply OFF. Verify shared I2C levels before using the LCD.')
-            if args.repeat or args.game:
-                return repeat_sessions(args,serial,cv2,np)
-            request_id = None
-            with serial.Serial(args.port, 115200, timeout=60, write_timeout=3) as port:
-                port.dtr = True
-
-                def request_result():
-                    nonlocal request_id
-                    request_id = secrets.token_hex(8).upper()
-                    write_message(port, f'C {request_id}\n'.encode('ascii'))
-
-                command = b't' if args.color_bars else b'c'
-                width, height, payload = receive_frame(
-                    port, time.monotonic()+120, on_ready=lambda: write_message(port, command),
-                    on_ocr_ready=None if args.color_bars else request_result)
-                status, text = 'failed', ''
-                try:
-                    png_path, status, text = process_frame(args,cv2,np,width,height,payload)
-                finally:
-                    if request_id is not None:
-                        print(f'OCR diagnostic ({status}): {ascii(text)}')
-                        write_message(port, response_packet(request_id, zlib.crc32(payload), status, text))
-        print(f'Image: {png_path}')
+            path, status, text = process_webcam(args, cv2)
+        print(f'Image: {path}')
         print(f'OCR {status} ({len(text)} characters): {ascii(text)}')
-        if not args.image and not args.no_display:
+        if not args.no_display:
             cv2.waitKey(0)
             cv2.destroyAllWindows()
         return 0 if status == 'ok' else 2
-    except (ImportError, OSError, ValueError, RuntimeError, cv2.error) as error:
+    except KeyboardInterrupt:
+        return 0
+    except (ImportError, OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f'Image or OCR error: {error}\n')
 
 

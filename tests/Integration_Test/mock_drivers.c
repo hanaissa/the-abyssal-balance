@@ -4,7 +4,6 @@
 #include "RC522.h"
 #include "LCD1602.h"
 #include "Pump.h"
-#include "Camera.h"
 #include "hardware/adc.h"
 #include "hardware/gpio.h"
 
@@ -21,7 +20,7 @@ void mock_hardware_reset(void) {
     MockHardware empty = {0};
     hardware = empty;
     hardware.card_status = APP_NOT_READY;
-    hardware.water_raw = 1850;
+    hardware.water_raw = 1913;
     hardware.pot_raw = 2048;
 }
 
@@ -31,7 +30,7 @@ void adc_init(void) {}
 void adc_gpio_init(unsigned pin) { (void)pin; }
 void adc_select_input(unsigned input) { hardware.adc_input = input; }
 uint16_t adc_read(void) {
-    if (hardware.adc_input == 1) {
+    if (hardware.adc_input == PIN_WATER_LEVEL - 26) {
         record('W');
         ++hardware.water_reads;
         if (hardware.pump_active) { ++hardware.active_water_reads; }
@@ -90,6 +89,7 @@ AppStatus pump_start_fill(uint8_t speed) { (void)speed; ++hardware.movement_call
 AppStatus pump_start_drain(uint8_t speed) { (void)speed; ++hardware.movement_calls; return APP_ERROR; }
 
 AppStatus rc522_init(void) { return hardware.rfid_init_status; }
+const char *rc522_scan_error(void) { return "Mock RFID scan"; }
 AppStatus rc522_poll(RfidUid *uid) {
     ++hardware.card_polls;
     if (uid == NULL) { return APP_ERROR; }
@@ -159,7 +159,6 @@ AppStatus lcd1602_show_levels_serviced(uint16_t target, uint16_t current,
     return status;
 }
 
-static uint8_t camera_pixels[CAMERA_FRAME_BYTES];
 void stdio_init_all(void) {}
 uint32_t time_us_32(void) { return hardware.now; }
 bool stdio_usb_connected(void) { return hardware.usb_connected; }
@@ -169,26 +168,16 @@ int getchar_timeout_us(unsigned timeout) {
     return (uint8_t)hardware.usb_input[hardware.usb_position++];
 }
 int stdio_put_string(const char *data,int size,bool newline,bool translate) {
-    (void)data; (void)newline; (void)translate;
+    (void)newline; (void)translate;
+    if (size > 0 && size < (int)sizeof hardware.usb_output) {
+        for (int i = 0; i < size; ++i) { hardware.usb_output[i] = data[i]; }
+        hardware.usb_output[size] = 0;
+    }
+    if (size >= 8 && data[0] == 'W' && data[1] == 'E') { ++hardware.webcam_requests; }
     record('T');
     hardware.now += hardware.write_advance;
     hardware.sent_bytes += (unsigned)size;
     if (hardware.uv_on) { hardware.send_saw_uv = true; }
     if (hardware.reset_during_send) { hardware.reset = true; }
-    return size;
+    return hardware.usb_write_failed ? -1 : size;
 }
-AppStatus camera_init(void) { record('I'); ++hardware.camera_inits; return hardware.camera_status; }
-AppStatus camera_capture(void) {
-    record('C'); ++hardware.captures;
-    hardware.camera_saw_uv = hardware.uv_on;
-    if (hardware.reset_during_capture) { hardware.reset = true; }
-    hardware.camera_held = hardware.camera_status == APP_OK;
-    return hardware.camera_status;
-}
-AppStatus camera_get_frame(CameraFrame *frame) {
-    if (!hardware.camera_held) { return APP_NOT_READY; }
-    frame->data = camera_pixels; frame->length = sizeof camera_pixels;
-    frame->width = CAMERA_FRAME_WIDTH; frame->height = CAMERA_FRAME_HEIGHT;
-    return APP_OK;
-}
-void camera_release_frame(void) { record('R'); ++hardware.releases; hardware.camera_held = false; }

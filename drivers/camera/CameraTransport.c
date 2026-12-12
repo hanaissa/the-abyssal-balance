@@ -1,61 +1,9 @@
 #include "CameraTransport.h"
 #include <stddef.h>
 #include <stdio.h>
-#if !defined(ABYSSAL_USE_PICO_SDK) || ABYSSAL_USE_PICO_SDK
+#ifdef PICO_ON_DEVICE
 #include "pico/stdlib.h"
-/* NOT IN CURRICULUM: Stage 4A approved existing USB stdio connection dependency. */
 #include "pico/stdio_usb.h"
-/* NOT IN CURRICULUM: Stage 4A approved reuse of existing image_crc32/static inline implementation. */
-#include "../../camera_preview/crc32.h"
-
-static AppStatus transport_ready(bool (*service)(void *context), void *context) {
-    if (service != NULL && !service(context)) { return APP_CANCELLED; }
-    /* NOT IN CURRICULUM: Stage 4A approved existing stdio_usb_connected. */
-    return stdio_usb_connected() ? APP_OK : APP_NOT_READY;
-}
-
-AppStatus camera_transport_send_frame(const CameraFrame *frame, uint32_t *frame_crc,
-    bool (*service)(void *context), void *context) {
-    if (frame_crc == NULL) { return APP_ERROR; }
-    *frame_crc = 0;
-    if (frame == NULL || frame->data == NULL || frame->width != CAMERA_FRAME_WIDTH ||
-        frame->height != CAMERA_FRAME_HEIGHT || frame->length != CAMERA_FRAME_BYTES) {
-        return APP_ERROR;
-    }
-    AppStatus status = transport_ready(service, context);
-    if (status != APP_OK) { return status; }
-    /* NOT IN CURRICULUM: Stage 4A approved existing image_crc32 for frame/reply integrity. */
-    uint32_t crc = image_crc32(frame->data, frame->length);
-    status = transport_ready(service, context);
-    if (status != APP_OK) { return status; }
-    if (printf("ABYSSAL_RGB565 1 %u %u %lu %08lX\n", (unsigned)frame->width, (unsigned)frame->height,
-        (unsigned long)frame->length, (unsigned long)crc) < 0) { return APP_ERROR; }
-    for (size_t offset = 0; offset < frame->length; offset += 256) {
-        status = transport_ready(service, context);
-        if (status != APP_OK) { return status; }
-        size_t count = frame->length - offset;
-        if (count > 256) { count = 256; }
-        /* NOT IN CURRICULUM: Stage 4A approved existing stdio_put_string raw binary writes.
-         * Its return value does not confirm delivery; never retry an apparent short write. */
-        (void)stdio_put_string((const char *)frame->data + offset, (int)count, false, false);
-    }
-    status = transport_ready(service, context);
-    if (status != APP_OK) { return status; }
-    static const char trailer[] = "\nEND_RGB565\n";
-    /* NOT IN CURRICULUM: Stage 4A approved existing stdio_put_string raw trailer write. */
-    (void)stdio_put_string(trailer, sizeof trailer - 1, false, false);
-    status = transport_ready(service, context);
-    if (status == APP_OK) { *frame_crc = crc; }
-    return status;
-}
-
-#else
-AppStatus camera_transport_send_frame(const CameraFrame *frame, uint32_t *frame_crc,
-    bool (*service)(void *context), void *context) {
-    (void)frame; (void)service; (void)context;
-    if (frame_crc != NULL) { *frame_crc = 0; }
-    return APP_UNSUPPORTED;
-}
 #endif
 
 #include "../../camera_preview/response.h"
@@ -152,6 +100,20 @@ const char *camera_transport_reply(CameraTransport *transport, const uint8_t *li
         transport->frame_crc,text);
     if (error == NULL) { camera_transport_cancel(transport); }
     return error;
+}
+AppStatus camera_transport_request_webcam(CameraTransport *transport, uint32_t now) {
+    if (transport == NULL || transport->state != CAMERA_SENDING) { return APP_NOT_READY; }
+#ifdef PICO_ON_DEVICE
+    char message[32];
+    int length = snprintf(message, sizeof message, "WEBCAM1 %s\n", transport->request_id);
+    if (!stdio_usb_connected() || length <= 0 || length >= (int)sizeof message ||
+        stdio_put_string(message, length, false, false) < 0) { return APP_ERROR; }
+    camera_transport_await_reply(transport, 0, now);
+    return APP_OK;
+#else
+    (void)now;
+    return APP_UNSUPPORTED;
+#endif
 }
 bool camera_transport_timed_out(CameraTransport *transport, uint32_t now, uint32_t budget) {
     if (transport->state != CAMERA_UNSYNCHRONIZED && (uint32_t)(now-transport->since) >= budget) {

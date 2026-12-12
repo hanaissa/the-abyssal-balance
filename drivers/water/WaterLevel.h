@@ -1,8 +1,8 @@
 #ifndef ABYSSAL_WATER_LEVEL_H
 #define ABYSSAL_WATER_LEVEL_H
 #include "AppTypes.h"
-/* Initialize ADC and apply defaults: dry=1..90, 50%=1850, 75%=2000,
- * full=2100 ADC counts. Values between anchors interpolate. */
+/* Initialize GP28/ADC2 and apply defaults: dry=25..37, 50%=1856..1988,
+ * 75%=2025..2112, full=2304..2340 ADC counts. Gaps interpolate. */
 AppStatus water_level_init(void);
 typedef struct {
     uint16_t minimum, center, maximum;

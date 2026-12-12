@@ -48,7 +48,7 @@ static bool calibration_input(unsigned *stage, bool *ready) {
             puts("CAL REJECTED: overlapping/touching or invalid ranges. No adjustment applied; ask owner before proceeding.");
         } else {
             *ready = true;
-            puts("CAL ACCEPTED in RAM. Tap a card. Recalibration required after reboot.");
+            puts("CAL ACCEPTED in RAM. Tap a card. Reboot restores measured defaults.");
             if (lcd1602_show_lines("Calibration OK", "Tap target card") != APP_OK) {
                 stop_with_diagnostics("FAIL: LCD calibration result.");
             }
@@ -95,8 +95,9 @@ int main(void) {
     AppStatus previous_card_status = APP_NOT_READY;
     unsigned calibration_stage = 0;
     bool calibration_ready = water_level_is_calibrated();
-    puts("Fixed ADC anchors: 1850=50%, 2000=75%, 2100=full. Tap a target card.");
-    puts("Optional fresh calibration: 0=dry, 5=50%, 7=75%, 1=full, in order. Reboot restores fixed anchors.");
+    puts("GP28/ADC2, direct 3V3. Selected 30-second ranges: dry=25..37, 50%=1856..1988, 75%=2025..2112, full=2304..2340.");
+    puts("Provisional calibration: longer runs showed drift. Tap a target card.");
+    puts("Optional calibration: 0=dry, 5=50%, 7=75%, 1=full. Reboot restores selected demo ranges.");
     for (;;) {
         if (calibration_input(&calibration_stage, &calibration_ready)) {
             have_reading = false;
@@ -165,6 +166,12 @@ int main(void) {
             showing_error = true;
             have_reading = false;
         } else {
+            /* Continuous test telemetry, including readings inside a calibrated
+             * band. Uptime distinguishes depth changes from Pico restarts.
+             * raw is the existing five-sample ADC median, before conversion. */
+            printf("WATER ms=%llu raw=%u current=%u\n",
+                   (unsigned long long)(time_us_64() / 1000),
+                   (unsigned)raw, (unsigned)current);
             int change = (int)current - (int)displayed;
             if (have_target && (!have_reading || showing_error || target_changed ||
                 change >= CHANGE_COUNTS || change <= -CHANGE_COUNTS)) {

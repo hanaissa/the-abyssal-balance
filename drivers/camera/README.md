@@ -1,3 +1,13 @@
+# Historical OV7670 sources (inactive)
+
+The OV7670 driver, vendored capture code, and old preview sources are retained
+as historical material only. Their build targets have been removed. They are
+not a supported camera implementation and are not linked into production.
+Production uses the laptop USB webcam service in `laptop/ocr/ocr.py` and the
+text-only request/reply transport in `CameraTransport.c`. GP28 is water ADC2.
+
+The material below describes the retired implementation.
+
 # OV7670 camera driver
 
 The working native **320x240 RGB565** implementation is in `Camera.c`, with

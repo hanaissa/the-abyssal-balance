@@ -32,6 +32,12 @@ static bool initialized;
 static uint8_t reader_version;
 static RfidCardInfo last_card;
 static bool last_card_valid;
+static char scan_error_text[17] = "RFID scan error";
+const char *rc522_scan_error(void) { return scan_error_text; }
+static AppStatus scan_failed(const char *stage, int status) {
+    snprintf(scan_error_text, sizeof scan_error_text, "%s %d", stage, status);
+    return APP_ERROR;
+}
 
 /* NOT IN CURRICULUM: Stage 2 approved existing RC522/SPI library dependency or retained C construct. */
 static const char *memory_read_support(PICC_Type type) {
@@ -90,25 +96,30 @@ AppStatus rc522_poll(RfidUid *uid) {
     /* NOT IN CURRICULUM: Stage 2 approved existing RC522/SPI library dependency or retained C construct. */
     memset(&last_card, 0, sizeof last_card);
     last_card_valid = false;
-    if (!uid) { return APP_ERROR; }
+    if (!uid) { return scan_failed("UID argument", -1); }
     *uid = (RfidUid){0};
-    if (!initialized || !reader_healthy()) { return APP_ERROR; }
+    if (!initialized || !reader_healthy()) { return scan_failed("Reader health", -1); }
 
     uint8_t atqa[2], length = sizeof(atqa);
     // Status-returning form of PICC_IsNewCardPresent(): preserves errors.
     /* NOT IN CURRICULUM: Stage 2 approved existing RC522/SPI library dependency or retained C construct. */
     StatusCode status = PICC_RequestA(reader, atqa, &length);
     if (status == STATUS_TIMEOUT) {
-        return card_timeout() ? APP_NOT_READY : APP_ERROR;
+        return card_timeout() ? APP_NOT_READY : scan_failed("REQA timeout", (int)status);
     }
     /* NOT IN CURRICULUM: Stage 2 approved existing RC522/SPI library dependency or retained C construct. */
-    if (status != STATUS_OK || length != sizeof atqa || !PICC_ReadCardSerial(reader)) { return APP_ERROR; }
+    if (status != STATUS_OK) { return scan_failed("REQA status", (int)status); }
+    if (length != sizeof atqa) { return scan_failed("ATQA length", (int)length); }
+    status = PICC_Select(reader, &reader->uid, 0);
+    if (status != STATUS_OK) { return scan_failed("UID select", (int)status); }
     uint8_t size = reader->uid.size;
-    if (size != 4 && size != 7 && size != 10) { return APP_ERROR; }
+    if (size != 4 && size != 7 && size != 10) { return scan_failed("UID length", (int)size); }
 
     // HALTed cards ignore new-card requests until removed from the RF field.
     /* NOT IN CURRICULUM: Stage 2 approved existing RC522/SPI library dependency or retained C construct. */
-    if (PICC_HaltA(reader) != STATUS_OK || !card_timeout()) { return APP_ERROR; }
+    status = PICC_HaltA(reader);
+    if (status != STATUS_OK) { return scan_failed("HALT status", (int)status); }
+    if (!card_timeout()) { return scan_failed("HALT check", -1); }
     uid->length = size;
     for (uint8_t i = 0; i < size; ++i) { uid->uid[i] = reader->uid.uidByte[i]; }
     /* NOT IN CURRICULUM: Stage 2 approved existing RC522/SPI library dependency or retained C construct. */
@@ -239,6 +250,7 @@ AppStatus rc522_provision_target_level(const RfidUid *uid, uint16_t target_level
 #else
 
 AppStatus rc522_init(void) { return APP_UNSUPPORTED; }
+const char *rc522_scan_error(void) { return "RFID unsupported"; }
 AppStatus rc522_poll(RfidUid *uid) {
     if (!uid) { return APP_ERROR; }
     *uid = (RfidUid){0};

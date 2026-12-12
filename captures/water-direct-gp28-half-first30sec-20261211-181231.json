@@ -1,0 +1,321 @@
+{
+  "sensor": "replacement",
+  "depth": "50_percent",
+  "power": "direct_3V3",
+  "gpio": 28,
+  "adc_channel": 2,
+  "duration_seconds": 30,
+  "status": "selected_first_30_seconds",
+  "readings": [
+    {
+      "seconds": 0.44,
+      "sample": 121,
+      "raw": 1970
+    },
+    {
+      "seconds": 0.94,
+      "sample": 122,
+      "raw": 1974
+    },
+    {
+      "seconds": 1.44,
+      "sample": 123,
+      "raw": 1988
+    },
+    {
+      "seconds": 1.94,
+      "sample": 124,
+      "raw": 1973
+    },
+    {
+      "seconds": 2.44,
+      "sample": 125,
+      "raw": 1974
+    },
+    {
+      "seconds": 2.94,
+      "sample": 126,
+      "raw": 1970
+    },
+    {
+      "seconds": 3.44,
+      "sample": 127,
+      "raw": 1967
+    },
+    {
+      "seconds": 3.94,
+      "sample": 128,
+      "raw": 1972
+    },
+    {
+      "seconds": 4.44,
+      "sample": 129,
+      "raw": 1955
+    },
+    {
+      "seconds": 4.94,
+      "sample": 130,
+      "raw": 1950
+    },
+    {
+      "seconds": 5.44,
+      "sample": 131,
+      "raw": 1950
+    },
+    {
+      "seconds": 5.94,
+      "sample": 132,
+      "raw": 1955
+    },
+    {
+      "seconds": 6.44,
+      "sample": 133,
+      "raw": 1957
+    },
+    {
+      "seconds": 6.94,
+      "sample": 134,
+      "raw": 1941
+    },
+    {
+      "seconds": 7.44,
+      "sample": 135,
+      "raw": 1926
+    },
+    {
+      "seconds": 7.94,
+      "sample": 136,
+      "raw": 1927
+    },
+    {
+      "seconds": 8.44,
+      "sample": 137,
+      "raw": 1926
+    },
+    {
+      "seconds": 8.94,
+      "sample": 138,
+      "raw": 1947
+    },
+    {
+      "seconds": 9.44,
+      "sample": 139,
+      "raw": 1936
+    },
+    {
+      "seconds": 9.94,
+      "sample": 140,
+      "raw": 1932
+    },
+    {
+      "seconds": 10.44,
+      "sample": 141,
+      "raw": 1940
+    },
+    {
+      "seconds": 10.94,
+      "sample": 142,
+      "raw": 1922
+    },
+    {
+      "seconds": 11.44,
+      "sample": 143,
+      "raw": 1934
+    },
+    {
+      "seconds": 11.94,
+      "sample": 144,
+      "raw": 1939
+    },
+    {
+      "seconds": 12.44,
+      "sample": 145,
+      "raw": 1920
+    },
+    {
+      "seconds": 12.94,
+      "sample": 146,
+      "raw": 1913
+    },
+    {
+      "seconds": 13.44,
+      "sample": 147,
+      "raw": 1904
+    },
+    {
+      "seconds": 13.94,
+      "sample": 148,
+      "raw": 1912
+    },
+    {
+      "seconds": 14.44,
+      "sample": 149,
+      "raw": 1913
+    },
+    {
+      "seconds": 14.94,
+      "sample": 150,
+      "raw": 1913
+    },
+    {
+      "seconds": 15.44,
+      "sample": 151,
+      "raw": 1913
+    },
+    {
+      "seconds": 15.94,
+      "sample": 152,
+      "raw": 1917
+    },
+    {
+      "seconds": 16.44,
+      "sample": 153,
+      "raw": 1916
+    },
+    {
+      "seconds": 16.94,
+      "sample": 154,
+      "raw": 1892
+    },
+    {
+      "seconds": 17.44,
+      "sample": 155,
+      "raw": 1887
+    },
+    {
+      "seconds": 17.94,
+      "sample": 156,
+      "raw": 1899
+    },
+    {
+      "seconds": 18.44,
+      "sample": 157,
+      "raw": 1891
+    },
+    {
+      "seconds": 18.94,
+      "sample": 158,
+      "raw": 1886
+    },
+    {
+      "seconds": 19.44,
+      "sample": 159,
+      "raw": 1888
+    },
+    {
+      "seconds": 19.94,
+      "sample": 160,
+      "raw": 1894
+    },
+    {
+      "seconds": 20.44,
+      "sample": 161,
+      "raw": 1876
+    },
+    {
+      "seconds": 20.94,
+      "sample": 162,
+      "raw": 1883
+    },
+    {
+      "seconds": 21.44,
+      "sample": 163,
+      "raw": 1883
+    },
+    {
+      "seconds": 21.94,
+      "sample": 164,
+      "raw": 1877
+    },
+    {
+      "seconds": 22.44,
+      "sample": 165,
+      "raw": 1882
+    },
+    {
+      "seconds": 22.95,
+      "sample": 166,
+      "raw": 1886
+    },
+    {
+      "seconds": 23.44,
+      "sample": 167,
+      "raw": 1881
+    },
+    {
+      "seconds": 23.94,
+      "sample": 168,
+      "raw": 1873
+    },
+    {
+      "seconds": 24.44,
+      "sample": 169,
+      "raw": 1861
+    },
+    {
+      "seconds": 24.94,
+      "sample": 170,
+      "raw": 1866
+    },
+    {
+      "seconds": 25.44,
+      "sample": 171,
+      "raw": 1873
+    },
+    {
+      "seconds": 25.94,
+      "sample": 172,
+      "raw": 1884
+    },
+    {
+      "seconds": 26.44,
+      "sample": 173,
+      "raw": 1870
+    },
+    {
+      "seconds": 26.94,
+      "sample": 174,
+      "raw": 1865
+    },
+    {
+      "seconds": 27.44,
+      "sample": 175,
+      "raw": 1872
+    },
+    {
+      "seconds": 27.94,
+      "sample": 176,
+      "raw": 1856
+    },
+    {
+      "seconds": 28.44,
+      "sample": 177,
+      "raw": 1876
+    },
+    {
+      "seconds": 28.94,
+      "sample": 178,
+      "raw": 1874
+    },
+    {
+      "seconds": 29.44,
+      "sample": 179,
+      "raw": 1870
+    },
+    {
+      "seconds": 29.94,
+      "sample": 180,
+      "raw": 1866
+    }
+  ],
+  "messages": [],
+  "source_recording": "captures\\water-direct-gp28-half-60sec-20261211-181231.json",
+  "summary": {
+    "depth": "50_percent",
+    "samples": 60,
+    "minimum": 1856,
+    "median": 1913.0,
+    "maximum": 1988,
+    "mean": 1912.6166666666666
+  }
+}

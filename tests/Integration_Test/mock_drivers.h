@@ -28,6 +28,9 @@ typedef struct {
     AppStatus camera_status;
     unsigned camera_inits, captures, releases, sent_bytes;
     uint32_t now, write_advance;
+    char usb_output[128];
+    unsigned webcam_requests;
+    bool usb_write_failed;
     char usb_input[1024];
     unsigned usb_position, usb_size;
 } MockHardware;

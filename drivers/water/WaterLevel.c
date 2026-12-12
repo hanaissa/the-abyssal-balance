@@ -3,6 +3,15 @@
 #include "AppConfig.h"
 #include <stddef.h>
 
+/* A sensor-only diagnostic can select another ADC GPIO without changing
+ * the production pin map. RP2040 external ADC GPIOs are 26 through 29. */
+#ifndef ABYSSAL_WATER_ADC_PIN
+#define ABYSSAL_WATER_ADC_PIN PIN_WATER_LEVEL
+#endif
+#if ABYSSAL_WATER_ADC_PIN < 26 || ABYSSAL_WATER_ADC_PIN > 29
+#error "Water sensor must use an external ADC GPIO (26..29)"
+#endif
+
 #ifdef PICO_ON_DEVICE
 #include "hardware/adc.h"
 #include "pico/stdlib.h"
@@ -14,12 +23,12 @@ static bool initialized;
 static WaterLevelCalibrationPoint calibration[4];
 static bool calibrated;
 
-/* Owner-selected ADC anchors. Retain the last measured dry band. */
+/* Measured sensor ranges collected on 2026-12-11; restored on every init. */
 static const WaterLevelCalibrationPoint default_calibration[4] = {
-    {1, 41, 90},
-    {1850, 1850, 1850},
-    {2000, 2000, 2000},
-    {2100, 2100, 2100}
+    {25, 30, 37},
+    {1856, 1913, 1988},
+    {2025, 2062, 2112},
+    {2304, 2322, 2340}
 };
 
 void water_level_clear_calibration(void) {
@@ -76,7 +85,7 @@ AppStatus water_level_init(void)
     water_level_clear_calibration();
 #ifdef PICO_ON_DEVICE
     adc_init();
-    adc_gpio_init(PIN_WATER_LEVEL);
+    adc_gpio_init(ABYSSAL_WATER_ADC_PIN);
     initialized = true;
 
     return water_level_set_calibration(default_calibration);
@@ -95,7 +104,7 @@ AppStatus water_level_read_raw(uint16_t *level)
 
 #ifdef PICO_ON_DEVICE
     if (!initialized) { return APP_NOT_READY; }
-    adc_select_input(1);
+    adc_select_input(ABYSSAL_WATER_ADC_PIN - 26);
     *level = adc_read();
     if (*level > 4095u) { *level = 0; return APP_ERROR; }
 

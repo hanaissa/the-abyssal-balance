@@ -1,0 +1,257 @@
+{
+  "recorded_at": "2026-12-11T15:17:11.112880+00:00",
+  "readings": [
+    {
+      "seconds": 0.96,
+      "target": 500,
+      "current": 410,
+      "raw": 1530
+    },
+    {
+      "seconds": 1.57,
+      "target": 500,
+      "current": 411,
+      "raw": 1535
+    },
+    {
+      "seconds": 2.18,
+      "target": 500,
+      "current": 406,
+      "raw": 1517
+    },
+    {
+      "seconds": 2.8,
+      "target": 500,
+      "current": 405,
+      "raw": 1514
+    },
+    {
+      "seconds": 3.41,
+      "target": 500,
+      "current": 406,
+      "raw": 1518
+    },
+    {
+      "seconds": 4.02,
+      "target": 500,
+      "current": 408,
+      "raw": 1525
+    },
+    {
+      "seconds": 5.2,
+      "target": 500,
+      "current": 405,
+      "raw": 1515
+    },
+    {
+      "seconds": 5.81,
+      "target": 500,
+      "current": 407,
+      "raw": 1520
+    },
+    {
+      "seconds": 6.43,
+      "target": 500,
+      "current": 406,
+      "raw": 1517
+    },
+    {
+      "seconds": 7.04,
+      "target": 500,
+      "current": 407,
+      "raw": 1520
+    },
+    {
+      "seconds": 7.65,
+      "target": 500,
+      "current": 404,
+      "raw": 1510
+    },
+    {
+      "seconds": 8.26,
+      "target": 500,
+      "current": 402,
+      "raw": 1504
+    },
+    {
+      "seconds": 8.88,
+      "target": 500,
+      "current": 404,
+      "raw": 1510
+    },
+    {
+      "seconds": 9.49,
+      "target": 500,
+      "current": 401,
+      "raw": 1498
+    },
+    {
+      "seconds": 10.1,
+      "target": 500,
+      "current": 403,
+      "raw": 1508
+    },
+    {
+      "seconds": 10.71,
+      "target": 500,
+      "current": 402,
+      "raw": 1502
+    },
+    {
+      "seconds": 11.33,
+      "target": 500,
+      "current": 401,
+      "raw": 1498
+    },
+    {
+      "seconds": 12.51,
+      "target": 500,
+      "current": 405,
+      "raw": 1513
+    },
+    {
+      "seconds": 13.12,
+      "target": 500,
+      "current": 403,
+      "raw": 1505
+    },
+    {
+      "seconds": 13.73,
+      "target": 500,
+      "current": 402,
+      "raw": 1501
+    },
+    {
+      "seconds": 14.34,
+      "target": 500,
+      "current": 403,
+      "raw": 1507
+    },
+    {
+      "seconds": 14.96,
+      "target": 500,
+      "current": 404,
+      "raw": 1509
+    },
+    {
+      "seconds": 15.57,
+      "target": 500,
+      "current": 403,
+      "raw": 1506
+    },
+    {
+      "seconds": 16.18,
+      "target": 500,
+      "current": 401,
+      "raw": 1500
+    },
+    {
+      "seconds": 16.79,
+      "target": 500,
+      "current": 399,
+      "raw": 1490
+    },
+    {
+      "seconds": 17.41,
+      "target": 500,
+      "current": 400,
+      "raw": 1497
+    },
+    {
+      "seconds": 18.02,
+      "target": 500,
+      "current": 397,
+      "raw": 1486
+    },
+    {
+      "seconds": 18.63,
+      "target": 500,
+      "current": 398,
+      "raw": 1489
+    },
+    {
+      "seconds": 19.24,
+      "target": 500,
+      "current": 397,
+      "raw": 1486
+    },
+    {
+      "seconds": 19.86,
+      "target": 500,
+      "current": 400,
+      "raw": 1497
+    },
+    {
+      "seconds": 20.47,
+      "target": 500,
+      "current": 399,
+      "raw": 1492
+    },
+    {
+      "seconds": 21.65,
+      "target": 500,
+      "current": 400,
+      "raw": 1497
+    },
+    {
+      "seconds": 23.96,
+      "target": 500,
+      "current": 398,
+      "raw": 1488
+    },
+    {
+      "seconds": 24.57,
+      "target": 500,
+      "current": 399,
+      "raw": 1490
+    },
+    {
+      "seconds": 25.18,
+      "target": 500,
+      "current": 398,
+      "raw": 1488
+    },
+    {
+      "seconds": 25.79,
+      "target": 500,
+      "current": 400,
+      "raw": 1494
+    },
+    {
+      "seconds": 26.41,
+      "target": 500,
+      "current": 401,
+      "raw": 1498
+    },
+    {
+      "seconds": 27.02,
+      "target": 500,
+      "current": 402,
+      "raw": 1501
+    },
+    {
+      "seconds": 27.63,
+      "target": 500,
+      "current": 400,
+      "raw": 1497
+    },
+    {
+      "seconds": 28.24,
+      "target": 500,
+      "current": 401,
+      "raw": 1498
+    },
+    {
+      "seconds": 28.86,
+      "target": 500,
+      "current": 397,
+      "raw": 1486
+    },
+    {
+      "seconds": 29.47,
+      "target": 500,
+      "current": 399,
+      "raw": 1490
+    }
+  ]
+}

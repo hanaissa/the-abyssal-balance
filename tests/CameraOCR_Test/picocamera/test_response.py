@@ -1,12 +1,9 @@
 """Feed laptop packets through the firmware reader, validator and row splitter on a host."""
-import gzip
-import io
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 import zlib
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -98,27 +95,16 @@ int main(int argc, char **argv) {
         self.assertEqual(self.result(good, request="F"*16), ["Wrong frame"])
         self.assertEqual(self.result(good, crc=0), ["Wrong frame"])
 
-    def test_real_ocr_over_simulated_port(self):
-        fixture = ROOT / "tests/OCR_Test/fixtures/camera-ocr-white-paper-4.rgb565.gz"
-        raw = gzip.decompress(fixture.read_bytes())
-        checksum = zlib.crc32(raw)
-        header = f"ABYSSAL_RGB565 1 320 240 {len(raw)} {checksum:08X}\n"
-        incoming = io.BytesIO(b"Send c after checking wiring. OCR1 supported.\n" +
-                              header.encode() + raw + b"\nEND_RGB565\n")
-        sent = []
-        with tempfile.TemporaryDirectory() as temp, patch.object(ocr, "CAPTURES", Path(temp)), \
-                patch.object(sys, "argv", ["ocr.py", "--no-display"]), patch("serial.Serial") as serial:
-            port = serial.return_value.__enter__.return_value
-            port.read.side_effect = incoming.read
-            def send(packet):
-                serial.return_value.__exit__.assert_not_called()
-                sent.append(packet)
-                return len(packet)
-            port.write.side_effect = send
-            self.assertEqual(ocr.main(), 0)
-        self.assertEqual(len(sent), 2)
-        self.assertRegex(sent[0], rb"^C [A-F0-9]{16}\n$")
-        self.assertEqual(self.result(sent[1], sent[0][2:-1].decode(), checksum), ["HELLO 123", ""])
+    def test_real_ocr_text_through_firmware_decoder(self):
+        import cv2
+        import numpy as np
+        frame = np.full((120, 500, 3), 255, np.uint8)
+        cv2.putText(frame, 'HELLO 123', (20, 75), cv2.FONT_HERSHEY_SIMPLEX,
+                    1.5, (0, 0, 0), 2, cv2.LINE_AA)
+        status, text = ocr.recognize_text(frame)
+        self.assertEqual((status, text), ('ok', 'HELLO 123'))
+        packet = ocr.response_packet(ID, 0, status, text)
+        self.assertEqual(self.result(packet, crc=0), ['HELLO 123', ''])
 
 
 if __name__ == "__main__":

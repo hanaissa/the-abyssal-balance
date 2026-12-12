@@ -13,6 +13,11 @@
 #include "pico/stdlib.h"
 /* NOT IN CURRICULUM: Stage 4A approved existing production USB stdio dependency. */
 #include "pico/stdio_usb.h"
+#ifndef ABYSSAL_COORDINATOR_TEST
+#include "hardware/gpio.h"
+#include "hardware/pwm.h"
+#include "hardware/structs/io_bank0.h"
+#endif
 #endif
 
 /* Calibrated level bounds and existing pump settings. */
@@ -25,9 +30,9 @@ enum {
     REWARD_LAPTOP_WAIT_US = 15000000,
     REWARD_HANDSHAKE_US = 2000000,
     REWARD_TRANSFER_US = 5000000,
-    REWARD_OCR_US = 10000000,
+    REWARD_OCR_US = 15000000,
     UV_SETTLING_US = 100000,
-    UV_REWARD_TIMEOUT_US = 10000000,
+    UV_REWARD_TIMEOUT_US = 15000000,
     /* Project 3 failure: "the pump quickly cycles water out". Matches the
      * Simulink model's penaltyPWM and failureRecoveryTime. */
     PENALTY_DRAIN_PERCENT = 80,
@@ -129,8 +134,7 @@ static void application_fault(StateMachine *machine, const char *message) {
     }
 }
 
-/* Hardware initialization: safe outputs first; camera owns the shared I2C bus
- * and must initialize it before the LCD attaches. */
+/* Safe outputs first. The LCD owns I2C1; camera capture is on the laptop. */
 void state_machine_start(StateMachine *machine) {
     if (machine == NULL || machine->started || machine->state != STATE_WAITING_FOR_RFID ||
         machine->target_valid) { return; }
@@ -156,12 +160,9 @@ void state_machine_start(StateMachine *machine) {
 #ifdef PICO_ON_DEVICE
     stdio_init_all();
 #endif
-    /* NOT IN CURRICULUM: Stage 4A approved existing OV7670 camera implementation; camera owns I2C1. */
-    if (camera_init() != APP_OK) { application_fault(machine, "Camera init err"); return; }
     /* NOT IN CURRICULUM: Stage 2 approved RC522/SPI/library call chain. */
     AppStatus rfid_status = rc522_init();
-    /* NOT IN CURRICULUM: Stage 2/4A approved existing LCD initialization/timing on camera-owned I2C1. */
-    if (lcd1602_init_shared_bus() != APP_OK) {
+    if (lcd1602_init() != APP_OK) {
         application_fault(machine, "LCD init error");
         return;
     }
@@ -207,14 +208,24 @@ static void read_card(StateMachine *machine) {
     AppStatus status = rc522_poll(&uid);
     bool reset_pending = reset_requested(machine, false);
     if (status != APP_OK && status != APP_NOT_READY) {
-        application_fault(machine, "RFID read error"); return;
+        printf("RFID diagnostic: card detection/selection failed, status=%d\n", (int)status);
+        application_fault(machine, rc522_scan_error()); return;
     }
     if (reset_pending || status == APP_NOT_READY) { return; }
+    printf("RFID diagnostic: selected UID");
+    for (unsigned i = 0; i < uid.length; ++i) {
+        printf(" %02X", (unsigned)uid.uid[i]);
+    }
+    printf("; reading stored target\n");
     uint16_t target = 0;
     /* NOT IN CURRICULUM: Stage 2 approved read-only RC522 card-memory transaction. */
     status = rc522_read_target_level(&uid, &target);
     reset_pending = reset_requested(machine, false);
-    if (status == APP_ERROR) { application_fault(machine, "RFID read error"); return; }
+    if (status == APP_ERROR) {
+        printf("RFID diagnostic: block 4 target read failed, status=%d\n", (int)status);
+        application_fault(machine, "RFID data error"); return;
+    }
+    printf("RFID diagnostic: target status=%d value=%u\n", (int)status, (unsigned)target);
     if (reset_pending) { return; }
     if (status != APP_OK || target > 1000u) {
         if (show_message(machine, "Invalid card", "Tap target card") != APP_OK) {
@@ -309,15 +320,6 @@ static bool reward_uv_timed_out(const StateMachine *machine) {
         (uint32_t)(time_us_32() - machine->uv_on_since) >= UV_REWARD_TIMEOUT_US;
 }
 
-/* No LCD/USB output or camera release from inside a sender callback. */
-static bool reward_service(void *context) {
-    StateMachine *machine = context;
-    if (!service_controls(machine) || machine->state != STATE_REWARD_SEQUENCE ||
-        reward_uv_timed_out(machine)) { return false; }
-    /* NOT IN CURRICULUM: Stage 4A approved existing USB connection check. */
-    return stdio_usb_connected() &&
-        (uint32_t)(time_us_32()-machine->transport.since) < machine->transfer_budget;
-}
 #endif
 static void reward_poll(StateMachine *machine) {
     if (!machine->target_valid || !machine->level_validated) {
@@ -400,26 +402,19 @@ static void reward_poll(StateMachine *machine) {
     }
     if (!machine->capture_ready) { return; }
     if (!service_controls(machine)) { (void)finish_interruption(machine); return; }
-    CameraFrame frame;
-    /* NOT IN CURRICULUM: Stage 4A approved existing real OV7670 capture/get_frame. Capture blocks. */
-    AppStatus capture_status = camera_capture();
+    /* The laptop captures its USB webcam only after this fresh request.
+     * Preserve UV settling, session validation, cancellation and OCR deadlines. */
     machine->capture_ready = false;
-    uint32_t crc = 0;
-    AppStatus send_status = APP_ERROR;
-    if (machine->state == STATE_REWARD_SEQUENCE && service_controls(machine) &&
-        !reward_uv_timed_out(machine) && capture_status == APP_OK) {
-        /* NOT IN CURRICULUM: Stage 4A approved existing camera-owned frame view. */
-        if (camera_get_frame(&frame) == APP_OK) {
-            machine->transport.since = time_us_32();
-            /* NOT IN CURRICULUM: Stage 4A approved shared existing USB/CRC sender. */
-            send_status = camera_transport_send_frame(&frame,&crc,reward_service,machine);
-        }
-    }
-    /* NOT IN CURRICULUM: Stage 4A approved frame release on every outcome, after sender unwinds. */
-    camera_release_frame();
+    uint32_t sent_at = time_us_32();
+    AppStatus send_status = camera_transport_request_webcam(&machine->transport, sent_at);
+    if (!service_controls(machine)) { (void)finish_interruption(machine); return; }
     if (finish_interruption(machine) || machine->state != STATE_REWARD_SEQUENCE) { return; }
-    if (send_status != APP_OK) { reward_read_failed(machine); return; }
-    camera_transport_await_reply(&machine->transport,crc,time_us_32());
+    if (send_status != APP_OK || !stdio_usb_connected() || reward_uv_timed_out(machine) ||
+        (uint32_t)(time_us_32() - sent_at) >= machine->transfer_budget) {
+        reward_read_failed(machine);
+        return;
+    }
+    machine->transport.since = time_us_32();
 #else
     reward_read_failed(machine);
 #endif
@@ -640,6 +635,9 @@ void state_machine_poll(StateMachine *machine) {
     machine->sensor_valid = true;
     AppStatus pot_status = potentiometer_command(&machine->manual_command);
     if (pot_status != APP_OK) { application_fault(machine, "Knob error"); return; }
+#if defined(PICO_ON_DEVICE) && !defined(ABYSSAL_COORDINATOR_TEST)
+    PumpCommand requested = machine->manual_command;
+#endif
     bool at_pump_limit =
         (machine->manual_command.direction == PUMP_FILL && level >= FULL_LEVEL) ||
         (machine->manual_command.direction == PUMP_DRAIN && level <= EMPTY_LEVEL);
@@ -662,10 +660,33 @@ void state_machine_poll(StateMachine *machine) {
     }
     if (finish_interruption(machine)) { return; }
     if (!service_controls(machine)) { (void)finish_interruption(machine); return; }
-    if (machine->state != STATE_BALANCING || !machine->target_valid ||
-        !machine->sensor_valid || machine->submit_down || buttons.submit_pressed || at_pump_limit) { return; }
+    if (machine->state != STATE_BALANCING || !machine->target_valid || !machine->sensor_valid) { return; }
+    bool inhibited = machine->submit_down || buttons.submit_pressed || at_pump_limit;
     /* NOT IN CURRICULUM: Stage 3 approved existing Pump/L298N actuation for manual BALANCING only. */
-    if (pump_apply(machine->manual_command) != APP_OK) {
+    if (!inhibited && pump_apply(machine->manual_command) != APP_OK) {
         application_fault(machine, "Pump error");
+        return;
     }
+#if defined(PICO_ON_DEVICE) && !defined(ABYSSAL_COORDINATOR_TEST)
+    if (stdio_usb_connected() && getchar_timeout_us(0) == 'p') {
+        const char *direction = requested.direction == PUMP_DRAIN ? "drain" :
+                                requested.direction == PUMP_FILL ? "fill" : "stop";
+        uint16_t raw = 0;
+        AppStatus raw_status = water_level_get_last_raw(&raw);
+        unsigned slice = pwm_gpio_to_slice_num(PIN_PUMP_DRAIN_ENABLE);
+        unsigned period = pwm_hw->slice[slice].top + 1u;
+        unsigned compare_b = pwm_hw->slice[slice].cc >> PWM_CH0_CC_B_LSB;
+        unsigned override = (io_bank0_hw->io[PIN_PUMP_DRAIN_ENABLE].ctrl &
+                             IO_BANK0_GPIO0_CTRL_OUTOVER_BITS) >> IO_BANK0_GPIO0_CTRL_OUTOVER_LSB;
+        unsigned high_counts = 0;
+        if (gpio_get_function(PIN_PUMP_DRAIN_ENABLE) == GPIO_FUNC_PWM &&
+            override == GPIO_OVERRIDE_NORMAL && (pwm_hw->en & (1u << slice))) {
+            high_counts = compare_b < period ? compare_b : period;
+        }
+        printf("Knob: %s %u%% raw=%u raw_status=%d level=%u cutoff=%u apply=%s GP9=%u/%u\n",
+               direction, (unsigned)requested.speed_percent, (unsigned)raw, (int)raw_status,
+               (unsigned)level, (unsigned)at_pump_limit, inhibited ? "blocked" : "ok",
+               high_counts, period);
+    }
+#endif
 }

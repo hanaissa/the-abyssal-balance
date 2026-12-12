@@ -1,0 +1,14 @@
+{
+  "sensor": "replacement",
+  "started_at": "2026-12-11T15:50:59.325833+00:00",
+  "port": "COM3",
+  "points": {
+    "dry": {
+      "minimum": 20,
+      "center": 24,
+      "maximum": 29
+    }
+  },
+  "status": "awaiting_50_percent_stability",
+  "serial_log": "CAL Dry: min=20 center=24 max=29\r\nUNCALIBRATED raw=28; 50%: send 5\r\nUNCALIBRATED raw=27; 50%: send 5\r\nUNCALIBRATED raw=32; 50%: send 5\r\nUNCALIBRATED raw=21; 50%: send 5\r\nUNCALIBRATED raw=26; 50%: send 5\r\nUNCALIBRATED raw=22; 50%: send 5\r\nUNCALIBRATED raw=20; 50%: send 5\r\nUNCALIBRATED raw=22; 50%: send 5\r\nUNCALIBRATED raw=28; 50%: send 5\r\n"
+}
