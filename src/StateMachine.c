@@ -33,7 +33,6 @@ static void clear_session(StateMachine *machine) {
     for (unsigned i = 0; i < sizeof machine->recognized_text; ++i) {
         machine->recognized_text[i] = '\0';
     }
-    /* Keep the token retired across Reset/fault until a new card advances it. */
 }
 
 void state_machine_enter_fault(StateMachine *machine) {

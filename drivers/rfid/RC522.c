@@ -1,11 +1,7 @@
 #include "RC522.h"
 #include <stddef.h>
-/* NOT IN CURRICULUM: Stage 2 approved existing memory operations in the RC522 wrapper. */
 #include <string.h>
 
-/* Block 4 record: ABWL, version 1, legacy marker 0, uint16 LE target
- * in calibrated 0..1000 units (not sensor ADC counts),
- * bytewise complement of target, then six reserved zero bytes. */
 AppStatus rc522_decode_target_record(const uint8_t data[16], uint16_t *target) {
     if (target == NULL) { return APP_ERROR; }
     *target = 0;

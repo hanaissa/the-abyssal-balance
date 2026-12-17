@@ -11,7 +11,6 @@
 #include <stdio.h>
 #ifdef PICO_ON_DEVICE
 #include "pico/stdlib.h"
-/* NOT IN CURRICULUM: Stage 4A approved existing production USB stdio dependency. */
 #include "pico/stdio_usb.h"
 #ifndef ABYSSAL_COORDINATOR_TEST
 #include "hardware/gpio.h"
@@ -20,20 +19,14 @@
 #endif
 #endif
 
-/* Failed Submit: drain at this speed until the sensor reads empty or the
- * time limit passes, whichever comes first; then return to balancing. */
 enum {
     FAILED_DRAIN_PERCENT = 100,
     FAILED_DRAIN_MAX_US = 5000000
 };
 
-/* Calibrated level bounds and existing pump settings. */
 enum {
     EMPTY_LEVEL = 0,
     FULL_LEVEL = 1000,
-    /* Levels are a straight line between calibration marks, so sensor noise
-     * makes a dry sensor read a few units above 0 and a fully wet one a few
-     * below 1000. Pump limits use these margins so they always trigger. */
     EMPTY_STOP_LEVEL = 10,
     FULL_STOP_LEVEL = 990,
     /* 50% barely moved water on 2026-12-13 (601 -> 583 in 6.8 s). */

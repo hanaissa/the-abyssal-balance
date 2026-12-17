@@ -49,7 +49,8 @@ def generate_test_image(text):
 
 # UV ink glows cyan; under the UV LED the board looks lavender-blue. OpenCV
 # hue runs 0..179: the ink measured 90..100, the board 107..114 (2026-12-13).
-INK_HUE = (75, 100)
+# Re-measured 2026-12-17: ink 100..108, board 113..116, so the top was raised.
+INK_HUE = (85, 106)
 INK_MIN_SATURATION = 40
 INK_MIN_VALUE = 120
 # Webcam exposure: None = the camera's automatic setting. If UV glare turns
