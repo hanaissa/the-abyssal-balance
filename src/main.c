@@ -12,11 +12,6 @@
 #ifdef PICO_ON_DEVICE
 #include "pico/stdlib.h"
 #include "pico/stdio_usb.h"
-#ifndef ABYSSAL_COORDINATOR_TEST
-#include "hardware/gpio.h"
-#include "hardware/pwm.h"
-#include "hardware/structs/io_bank0.h"
-#endif
 #endif
 
 enum {
@@ -27,26 +22,17 @@ enum {
 enum {
     EMPTY_LEVEL = 0,
     FULL_LEVEL = 1000,
-    EMPTY_STOP_LEVEL = 10,
-    FULL_STOP_LEVEL = 990,
-    /* 50% barely moved water on 2026-12-13 (601 -> 583 in 6.8 s). */
+    EMPTY_STOP_LEVEL = PUMP_EMPTY_STOP_LEVEL,
+    FULL_STOP_LEVEL = PUMP_FULL_STOP_LEVEL,
     RESET_DRAIN_PERCENT = 100,
-    /* All timing values below are microseconds; keep measured tuning unchanged. */
-    RESET_TIMEOUT_US = 10000000,
+    RESET_TIMEOUT_US = 60u * 1000000u,
     REWARD_LAPTOP_WAIT_US = 15000000,
     REWARD_HANDSHAKE_US = 2000000,
     REWARD_TRANSFER_US = 5000000,
     REWARD_OCR_US = 15000000,
     UV_SETTLING_US = 100000,
     UV_REWARD_TIMEOUT_US = 15000000,
-    /* Delay before a failed camera/OCR read is retried (model rewardRetryDelay). */
     READ_RETRY_US = 500000,
-    /* Submit check. Measured 2026-12-13: after the pumps stop, the reading
-     * keeps rising for about 3 s (e.g. 629, 653, 658, 660 at 0.2/1.2/2.2/3.2 s)
-     * and then holds within +/-1 raw count. So wait CHECK_SETTLE_US, then
-     * read every CHECK_SAMPLE_INTERVAL_US and judge as soon as the last
-     * CHECK_WINDOW levels agree within CHECK_MAX_LEVEL_RANGE units. If they
-     * never agree before CHECK_TIMEOUT_US, show "Reading unstable". */
     CHECK_SETTLE_US = 2000000,
     CHECK_SAMPLE_INTERVAL_US = 500000,
     CHECK_TIMEOUT_US = 8000000,
@@ -55,29 +41,103 @@ enum {
     CHECK_MAX_LEVEL_RANGE = 8
 };
 
+/* The firmware is FreeRTOS-only (course requirement). The old super-loop
+ * build was removed; every io_* helper below goes through an RTOS task. */
+#if !(defined(ABYSSAL_USE_FREERTOS) && ABYSSAL_USE_FREERTOS)
+#error "Build with -DABYSSAL_USE_FREERTOS=1: the super-loop build was removed"
+#endif
+#include "AppRtos.h"
+
 #ifndef ABYSSAL_COORDINATOR_TEST
 int main(void) {
-    StateMachine machine;
+    static StateMachine machine;
+    app_rtos_create_objects();
     state_machine_init(&machine);
     state_machine_start(&machine);
+    app_rtos_start(&machine);
+}
+#endif
 
-    while (true) {
-        state_machine_poll(&machine);
+#define LOG(...) do { app_rtos_usb_lock(); printf(__VA_ARGS__); app_rtos_usb_unlock(); } while (0)
+static void io_usb_lock(void) { app_rtos_usb_lock(); }
+static void io_usb_unlock(void) { app_rtos_usb_unlock(); }
+
+static AppStatus io_buttons_raw(ButtonEvents *buttons) {
+    app_rtos_buttons_raw(buttons);
+    return APP_OK;
+}
+
+static AppStatus io_buttons_presses(ButtonEvents *buttons,
+    bool (*service)(void *context), void *context) {
+    if (service != NULL && !service(context)) { return APP_NOT_READY; }
+    app_rtos_buttons_take_presses(buttons);
+    return APP_OK;
+}
+
+static AppStatus io_water_level(uint16_t *level, bool (*service)(void *context), void *context) {
+    *level = 0;
+    if (service != NULL && !service(context)) { return APP_NOT_READY; }
+    SensorSnapshot snapshot;
+    if (app_rtos_sensor_latest(&snapshot) != APP_OK) { return APP_ERROR; }
+    if (snapshot.water_status != APP_OK) { return snapshot.water_status; }
+    *level = snapshot.level;
+    return APP_OK;
+}
+
+static AppStatus io_water_raw(uint16_t *raw) {
+    SensorSnapshot snapshot;
+    *raw = 0;
+    if (app_rtos_sensor_latest(&snapshot) != APP_OK) { return APP_NOT_READY; }
+    *raw = snapshot.raw;
+    return snapshot.raw_status;
+}
+
+static AppStatus io_knob(PumpCommand *command) {
+    SensorSnapshot snapshot;
+    command->direction = PUMP_STOP;
+    command->speed_percent = 0;
+    if (app_rtos_sensor_latest(&snapshot) != APP_OK) { return APP_ERROR; }
+    *command = snapshot.knob;
+    return snapshot.knob_status;
+}
+
+static AppStatus io_pump_apply(PumpCommand command) {
+    return app_rtos_pump_request(command);
+}
+
+static AppStatus io_lcd_lines(StateMachine *machine, const char *first, const char *second) {
+    machine->lcd_levels_shown = false;
+    return app_rtos_display_lines(first, second);
+}
+
+static AppStatus io_lcd_levels(StateMachine *machine, uint16_t target, uint16_t current,
+    bool (*service)(void *context), void *context) {
+    if (service != NULL && !service(context)) { return APP_CANCELLED; }
+    if (machine->lcd_levels_shown && machine->lcd_shown_target == target &&
+        machine->lcd_shown_current == current) { return APP_OK; }
+    if (app_rtos_display_levels(target, current) == APP_OK) {
+        machine->lcd_levels_shown = true;
+        machine->lcd_shown_target = target;
+        machine->lcd_shown_current = current;
     }
+    return APP_OK;
+}
+
+#ifdef PICO_ON_DEVICE
+static int io_usb_read_byte(void) {
+    return app_rtos_usb_read_byte();
 }
 #endif
 
 static AppStatus show_message(StateMachine *machine, const char *first, const char *second) {
     if (!machine->lcd_ready) { return APP_NOT_READY; }
-    /* NOT IN CURRICULUM: Stage 2 approved LCD rows, timeout and timing dependencies. */
-    AppStatus status = lcd1602_show_lines(first, second);
+    AppStatus status = io_lcd_lines(machine, first, second);
     machine->message_valid = status == APP_OK;
     if (status != APP_OK) { machine->lcd_ready = false; }
     if (status == APP_OK) { machine->message_state = machine->state; }
     return status;
 }
 
-/* "Level: 752" from the submitted calibrated 0..1000 snapshot. */
 static void format_submitted_level(char out[17], uint16_t level) {
     const char prefix[] = "Level: ";
     unsigned n = 0;
@@ -100,7 +160,6 @@ static unsigned text_length(const char *text, unsigned limit) {
 }
 
 #ifdef PICO_ON_DEVICE
-/* Confirm a reversal on the next valid sample. Expire an old candidate. */
 static uint16_t lcd_current_level(StateMachine *machine, uint16_t level, uint32_t now) {
     if (!machine->lcd_level_valid) {
         machine->lcd_level_valid = true;
@@ -128,8 +187,6 @@ static uint16_t lcd_current_level(StateMachine *machine, uint16_t level, uint32_
 }
 #endif
 
-/* State changes replace messages; ordinary balancing refreshes do not.
- * No blocking sleep is introduced; timed exits are polled. */
 static AppStatus show_state_message(StateMachine *machine) {
     if (machine->message_valid && machine->message_state == machine->state) {
         return APP_OK;
@@ -144,7 +201,6 @@ static AppStatus show_state_message(StateMachine *machine) {
             if (!machine->check_retry) { return show_message(machine, "Checking...", ""); }
             return show_message(machine, "Reading unstable", "Try again");
         case STATE_REWARD_SEQUENCE:
-            /* Project 3: the water level reading is displayed once Submit is pressed. */
             format_submitted_level(level_row, machine->current_level);
             return show_message(machine, level_row, "Reading code...");
         case STATE_FAILURE_RECOVERY:
@@ -153,13 +209,9 @@ static AppStatus show_state_message(StateMachine *machine) {
         case STATE_READ_FAILED:
             return show_message(machine, "Read failed", "Retrying...");
         case STATE_TEXT_DISPLAYED: {
-            /* Project 3: "Code Captured: <text>". Codes longer than one row
-             * keep the two-row layout so no characters are lost. */
             if (text_length(machine->recognized_text, 17) <= 16) {
                 return show_message(machine, "Code Captured:", machine->recognized_text);
             }
-            /* Row selection is application policy; the LCD driver formats,
-             * pads and replaces both rows. Session text is zero-filled. */
             char first[17];
             for (unsigned i = 0; i < 16; ++i) { first[i] = machine->recognized_text[i]; }
             first[16] = '\0';
@@ -173,18 +225,15 @@ static AppStatus show_state_message(StateMachine *machine) {
 static void application_fault(StateMachine *machine, const char *message) {
     AppEvent fault = {APP_EVENT_ERROR, 0, NULL, 0, false, true, false, 0};
     state_machine_update(machine, &fault);
-    /* Shutdown precedes error reporting, even if the LCD is broken. */
     (void)state_machine_stop_outputs(machine);
     if (machine->lcd_ready && show_message(machine, message, "") != APP_OK) {
         machine->lcd_ready = false;
     }
 }
 
-/* Safe outputs first. The LCD owns I2C1; camera capture is on the laptop. */
 void state_machine_start(StateMachine *machine) {
     if (machine == NULL || machine->started || machine->state != STATE_WAITING_FOR_RFID ||
         machine->target_valid) { return; }
-    /* NOT IN CURRICULUM: Stage 2 approved pump_init's existing safe PWM initialization. */
     AppStatus pump_status = pump_init();
     if (uv_led_init() == APP_OK) { machine->uv_ready = true; }
     AppStatus stop_status = state_machine_stop_outputs(machine);
@@ -206,7 +255,6 @@ void state_machine_start(StateMachine *machine) {
 #ifdef PICO_ON_DEVICE
     stdio_init_all();
 #endif
-    /* NOT IN CURRICULUM: Stage 2 approved RC522/SPI/library call chain. */
     AppStatus rfid_status = rc522_init();
     if (lcd1602_init() != APP_OK) {
         application_fault(machine, "LCD init error");
@@ -214,8 +262,8 @@ void state_machine_start(StateMachine *machine) {
     }
     machine->lcd_ready = true;
     if (rfid_status != APP_OK) {
-        application_fault(machine, "RFID init error");
-        return;
+        /* Not a fault: read_card() re-initializes the reader on every retry. */
+        LOG("RFID diagnostic: reader init failed, will retry\n");
     }
     machine->started = true;
     if (show_message(machine, "Tap target card", "") != APP_OK) {
@@ -223,11 +271,9 @@ void state_machine_start(StateMachine *machine) {
     }
 }
 
-/* Check raw Reset before/after blocking driver calls. Holding it cannot
- * trigger gameplay or repeated recovery transitions. Faults remain latched. */
 static bool reset_requested(StateMachine *machine, bool debounced_reset) {
     ButtonEvents buttons = {false, false};
-    if (buttons_poll(&buttons) != APP_OK) {
+    if (io_buttons_raw(&buttons) != APP_OK) {
         application_fault(machine, "Button error");
         return true;
     }
@@ -248,36 +294,45 @@ static bool reset_requested(StateMachine *machine, bool debounced_reset) {
     return true;
 }
 
+/* Any RFID problem is not a fault: ask the player to scan again and retry on
+ * the next poll. The message is written once, not on every 20 ms retry. */
+static void rfid_retry(StateMachine *machine) {
+    io_usb_lock();
+    (void)rc522_init();   /* recovers a reader that failed or glitched */
+    io_usb_unlock();
+    if (machine->rfid_retry_shown) { return; }
+    if (show_message(machine, "Scan card again", "") != APP_OK) {
+        application_fault(machine, "LCD write error");
+        return;
+    }
+    machine->rfid_retry_shown = true;
+}
+
 static void read_card(StateMachine *machine) {
     RfidUid uid = {0};
-    /* NOT IN CURRICULUM: Stage 2 approved RC522/SPI/library call chain. */
+    io_usb_lock();
     AppStatus status = rc522_poll(&uid);
+    io_usb_unlock();
     bool reset_pending = reset_requested(machine, false);
-    if (status != APP_OK && status != APP_NOT_READY) {
-        printf("RFID diagnostic: card detection/selection failed, status=%d\n", (int)status);
-        application_fault(machine, rc522_scan_error()); return;
-    }
     if (reset_pending || status == APP_NOT_READY) { return; }
-    printf("RFID diagnostic: selected UID");
+    if (status != APP_OK) {
+        LOG("RFID diagnostic: %s, status=%d, retrying\n", rc522_scan_error(), (int)status);
+        rfid_retry(machine); return;
+    }
+    LOG("RFID diagnostic: selected UID");
     for (unsigned i = 0; i < uid.length; ++i) {
-        printf(" %02X", (unsigned)uid.uid[i]);
+        LOG(" %02X", (unsigned)uid.uid[i]);
     }
-    printf("; reading stored target\n");
+    LOG("; reading stored target\n");
     uint16_t target = 0;
-    /* NOT IN CURRICULUM: Stage 2 approved read-only RC522 card-memory transaction. */
+    io_usb_lock();
     status = rc522_read_target_level(&uid, &target);
+    io_usb_unlock();
     reset_pending = reset_requested(machine, false);
-    if (status == APP_ERROR) {
-        printf("RFID diagnostic: block 4 target read failed, status=%d\n", (int)status);
-        application_fault(machine, "RFID data error"); return;
-    }
-    printf("RFID diagnostic: target status=%d value=%u\n", (int)status, (unsigned)target);
+    LOG("RFID diagnostic: target status=%d value=%u\n", (int)status, (unsigned)target);
     if (reset_pending) { return; }
-    if (status != APP_OK || target > 1000u) {
-        if (show_message(machine, "Invalid card", "Tap target card") != APP_OK) {
-            application_fault(machine, "LCD write error");
-        }
-        return;
+    if (status != APP_OK || target > 1000u) {   /* read failed or invalid card */
+        rfid_retry(machine); return;
     }
     AppEvent card = {APP_EVENT_RFID_AUTHORIZED, target, NULL, 0, false, false, false, 0};
     state_machine_update(machine, &card);
@@ -289,7 +344,7 @@ static void begin_submit(StateMachine *machine) {
         return;
     }
     if (!machine->tolerance_configured) {
-        printf("Submission skipped: submission tolerance is not configured.\n");
+        LOG("Submission skipped: submission tolerance is not configured.\n");
         return;
     }
     AppEvent event = {APP_EVENT_SUBMIT, 0, NULL, 0, false, false, false, 0};
@@ -309,13 +364,11 @@ static void begin_submit(StateMachine *machine) {
     }
 }
 
-/* Called from bounded driver work, never from an interrupt. No display calls:
- * an interrupted LCD byte must finish before another message is written. */
 static bool service_controls(void *context) {
     StateMachine *machine = context;
     if (machine->controls_interrupted) { return false; }
     ButtonEvents buttons = {false, false};
-    if (buttons_poll(&buttons) != APP_OK) {
+    if (io_buttons_raw(&buttons) != APP_OK) {
         state_machine_enter_fault(machine);
         machine->controls_interrupted = true;
         return false;
@@ -336,8 +389,6 @@ static bool service_controls(void *context) {
     return true;
 }
 
-/* Report cancellation only after the driver has returned, avoiding recursive
- * LCD access. Ordinary driver errors use the existing fault path instead. */
 static bool finish_interruption(StateMachine *machine) {
     if (!machine->controls_interrupted) { return false; }
     if (machine->state == STATE_FAULT) {
@@ -349,9 +400,8 @@ static bool finish_interruption(StateMachine *machine) {
 }
 
 #ifdef PICO_ON_DEVICE
-/* No settled reading before CHECK_TIMEOUT_US: show "Reading unstable". */
 static void check_unstable(StateMachine *machine, uint32_t now, uint32_t elapsed) {
-    printf("CHECK unstable after %u samples, %lums\n", machine->check_samples,
+    LOG("CHECK unstable after %u samples, %lums\n", machine->check_samples,
            (unsigned long)(elapsed / 1000u));
     machine->check_retry = true;
     machine->check_started_at = now;
@@ -368,15 +418,11 @@ static void poll_submit(StateMachine *machine) {
         return;
     }
     if (elapsed >= CHECK_TIMEOUT_US) { check_unstable(machine, now, elapsed); return; }
-    /* Keep reading at the normal rate (one new reading per
-     * WATER_SENSOR_READ_INTERVAL_MS) even while waiting: measured 2026-12-13,
-     * a 2 s pause let the sensor recover and read ~100 counts high
-     * (LCD 754 before Submit, check 841..815 on the same still water). */
     uint16_t level, raw;
-    AppStatus status = water_level_read_serviced(&level, service_controls, machine);
+    AppStatus status = io_water_level(&level, service_controls, machine);
     if (finish_interruption(machine)) { return; }
     if (!service_controls(machine)) { (void)finish_interruption(machine); return; }
-    if (status != APP_OK || level > FULL_LEVEL || water_level_get_last_raw(&raw) != APP_OK) {
+    if (status != APP_OK || level > FULL_LEVEL || io_water_raw(&raw) != APP_OK) {
         application_fault(machine, "Sensor error");
         return;
     }
@@ -388,8 +434,7 @@ static void poll_submit(StateMachine *machine) {
         machine->check_last_sample_at = now;
         machine->check_levels[machine->check_samples % CHECK_WINDOW] = level;
         ++machine->check_samples;
-        /* Diagnostic only; the laptop OCR script ignores unknown lines. */
-        printf("CHECK sample=%u t=%lums raw=%u level=%u\n", machine->check_samples,
+        LOG("CHECK sample=%u t=%lums raw=%u level=%u\n", machine->check_samples,
                (unsigned long)(elapsed / 1000u), (unsigned)raw, (unsigned)level);
         if (machine->check_samples >= CHECK_WINDOW && elapsed < CHECK_TIMEOUT_US) {
             uint16_t low = machine->check_levels[0], high = machine->check_levels[0];
@@ -398,7 +443,7 @@ static void poll_submit(StateMachine *machine) {
                 if (machine->check_levels[i] > high) { high = machine->check_levels[i]; }
             }
             if (high - low <= CHECK_MAX_LEVEL_RANGE) {
-                printf("CHECK settled: last %u levels %u..%u, judged level=%u target=%u\n",
+                LOG("CHECK settled: last %u levels %u..%u, judged level=%u target=%u\n",
                        (unsigned)CHECK_WINDOW, (unsigned)low, (unsigned)high,
                        (unsigned)level, (unsigned)machine->target_level);
                 machine->current_level = level;
@@ -446,13 +491,12 @@ static void reward_poll(StateMachine *machine) {
         reward_read_failed(machine);
         return;
     }
-    /* NOT IN CURRICULUM: Stage 4A approved existing USB connection check. */
     if (!stdio_usb_connected()) {
         if (machine->transport.state != CAMERA_UNSYNCHRONIZED) { reward_read_failed(machine); }
         return;
     }
     if (!machine->reward_announced) {
-        printf("REWARD1\n");
+        LOG("REWARD1\n");
         machine->reward_announced = true;
     }
     if (machine->transport.state != CAMERA_SENDING && camera_transport_timed_out(&machine->transport,
@@ -461,15 +505,13 @@ static void reward_poll(StateMachine *machine) {
     }
     if (machine->transport.state != CAMERA_SENDING) {
         for (unsigned i = 0; i < RESPONSE_CAPACITY; ++i) {
-            /* NOT IN CURRICULUM: Stage 4A approved zero-wait USB byte input. */
-            int byte = getchar_timeout_us(0);
+            int byte = io_usb_read_byte();
             if (byte < 0) { break; }
             AppStatus status = response_line_feed(&machine->reply_line,byte);
             if (status != APP_NOT_READY) {
                 if (status == APP_OK && machine->transport.state == CAMERA_AWAITING_OCR &&
                     machine->reply_line.size >= 5 && machine->reply_line.data[0] == 'O') {
                     char text[33];
-                    /* NOT IN CURRICULUM: Stage 4A approved shared OCR1 parser/CRC validation. */
                     const char *error = camera_transport_reply(&machine->transport,
                         machine->reply_line.data,machine->reply_line.size,text);
                     if (error != NULL) { reward_read_failed(machine); return; }
@@ -485,9 +527,10 @@ static void reward_poll(StateMachine *machine) {
                     return;
                 }
                 if (status == APP_OK) {
-                    /* Acknowledgments only here, outside capture/sender calls. */
+                    io_usb_lock();
                     (void)camera_transport_command(&machine->transport,machine->reply_line.data,
                         machine->reply_line.size,now,true);
+                    io_usb_unlock();
                 }
                 response_line_reset(&machine->reply_line);
                 break;
@@ -502,19 +545,17 @@ static void reward_poll(StateMachine *machine) {
         machine->capture_ready = false;
         return;
     }
-    /* Unsigned elapsed polling also handles timer wrap. Reset is checked by
-     * the coordinator on every iteration; no blocking settling sleep. */
     if (!machine->capture_ready &&
         (uint32_t)(time_us_32()-machine->uv_on_since) >= UV_SETTLING_US) {
         (void)state_machine_reward_ready(machine,machine->session_id);
     }
     if (!machine->capture_ready) { return; }
     if (!service_controls(machine)) { (void)finish_interruption(machine); return; }
-    /* The laptop captures its USB webcam only after this fresh request.
-     * Preserve UV settling, session validation, cancellation and OCR deadlines. */
     machine->capture_ready = false;
     uint32_t sent_at = time_us_32();
+    io_usb_lock();
     AppStatus send_status = camera_transport_request_webcam(&machine->transport, sent_at);
+    io_usb_unlock();
     if (!service_controls(machine)) { (void)finish_interruption(machine); return; }
     if (finish_interruption(machine) || machine->state != STATE_REWARD_SEQUENCE) { return; }
     if (send_status != APP_OK || !stdio_usb_connected() || reward_uv_timed_out(machine) ||
@@ -529,7 +570,6 @@ static void reward_poll(StateMachine *machine) {
 }
 
 #ifdef PICO_ON_DEVICE
-/* Service the cutoff and Reset during each bounded sampling interval. */
 static bool service_reset_drain(void *context) {
     StateMachine *machine = context;
     if ((uint32_t)(time_us_32() - machine->reset_started_at) >= RESET_TIMEOUT_US) {
@@ -539,15 +579,14 @@ static bool service_reset_drain(void *context) {
     return service_controls(machine);
 }
 
-/* Diagnostic only: drain readings over USB, about four per second. */
 static void trace_drain(const char *name, uint32_t started_at, uint16_t level) {
     static uint32_t last_print;
     uint32_t now = time_us_32();
     if ((uint32_t)(now - last_print) < 250000u) { return; }
     last_print = now;
     uint16_t raw = 0;
-    (void)water_level_get_last_raw(&raw);
-    printf("%s t=%lums raw=%u level=%u\n", name,
+    (void)io_water_raw(&raw);
+    LOG("%s t=%lums raw=%u level=%u\n", name,
            (unsigned long)((uint32_t)(now - started_at) / 1000u), (unsigned)raw, (unsigned)level);
 }
 
@@ -558,8 +597,8 @@ static void poll_reset_drain(StateMachine *machine) {
     }
     if ((uint32_t)(time_us_32() - machine->reset_started_at) >= RESET_TIMEOUT_US) {
         uint16_t raw = 0;
-        (void)water_level_get_last_raw(&raw);
-        printf("RESET drain timeout after %lums, last raw=%u (empty needs level <= %u)\n",
+        (void)io_water_raw(&raw);
+        LOG("RESET drain timeout after %lums, last raw=%u (empty needs level <= %u)\n",
                (unsigned long)(RESET_TIMEOUT_US / 1000u), (unsigned)raw, (unsigned)EMPTY_STOP_LEVEL);
         application_fault(machine, "Drain timeout");
         return;
@@ -570,7 +609,7 @@ static void poll_reset_drain(StateMachine *machine) {
         return;
     }
     uint16_t level = 0;
-    AppStatus status = water_level_read_serviced(&level, service_reset_drain, machine);
+    AppStatus status = io_water_level(&level, service_reset_drain, machine);
     if (finish_interruption(machine)) { return; }
     if ((uint32_t)(time_us_32() - machine->reset_started_at) >= RESET_TIMEOUT_US) {
         application_fault(machine, "Drain timeout");
@@ -583,7 +622,7 @@ static void poll_reset_drain(StateMachine *machine) {
     trace_drain("RESET", machine->reset_started_at, level);
     if (reset_requested(machine, false)) { pump_stop(); return; }
     if (level <= EMPTY_STOP_LEVEL) {
-        printf("RESET empty reached, level=%u\n", (unsigned)level);
+        LOG("RESET empty reached, level=%u\n", (unsigned)level);
         AppEvent complete = {APP_EVENT_RESET_COMPLETE,0,NULL,0,false,false,false,0};
         state_machine_update(machine, &complete);
         if (machine->state == STATE_FAULT) { application_fault(machine, "Output stop err"); return; }
@@ -591,15 +630,13 @@ static void poll_reset_drain(StateMachine *machine) {
         return;
     }
     PumpCommand drain = {PUMP_DRAIN, RESET_DRAIN_PERCENT};
-    /* NOT IN CURRICULUM: owner approved existing pump_apply/L298N PWM for bounded Reset draining. */
-    if (pump_apply(drain) != APP_OK) { application_fault(machine, "Drain pump error"); }
+    if (io_pump_apply(drain) != APP_OK) { application_fault(machine, "Drain pump error"); }
 }
 
 static bool penalty_elapsed(const StateMachine *machine) {
     return (uint32_t)(time_us_32() - machine->penalty_started_at) >= FAILED_DRAIN_MAX_US;
 }
 
-/* Stop the failed-Submit drain the moment its time ends, even mid-sample. */
 static bool service_penalty_drain(void *context) {
     StateMachine *machine = context;
     if (penalty_elapsed(machine)) {
@@ -615,10 +652,6 @@ static void finish_penalty(StateMachine *machine) {
     if (machine->state == STATE_FAULT) { application_fault(machine, "Output stop err"); }
 }
 
-/* Failed Submit: show "Failed. Draining", drain at FAILED_DRAIN_PERCENT until
- * the sensor reads empty or FAILED_DRAIN_MAX_US passes, then stop the pump and
- * return to BALANCING on the same card. Every poll is bounded by that time
- * limit. Reset, sensor and pump errors keep their existing priority. */
 static void poll_failure_penalty(StateMachine *machine) {
     if (!machine->penalty_timer_started) {
         machine->penalty_started_at = time_us_32();
@@ -631,7 +664,7 @@ static void poll_failure_penalty(StateMachine *machine) {
     }
     if (penalty_elapsed(machine)) { finish_penalty(machine); return; }
     uint16_t level = 0;
-    AppStatus status = water_level_read_serviced(&level, service_penalty_drain, machine);
+    AppStatus status = io_water_level(&level, service_penalty_drain, machine);
     if (finish_interruption(machine)) { return; }
     if (penalty_elapsed(machine)) { finish_penalty(machine); return; }
     if (status != APP_OK || level > FULL_LEVEL) {
@@ -641,18 +674,13 @@ static void poll_failure_penalty(StateMachine *machine) {
     trace_drain("FAILDRAIN", machine->penalty_started_at, level);
     if (reset_requested(machine, false)) { pump_stop(); return; }
     if (level <= EMPTY_STOP_LEVEL) {
-        /* Sensor reads empty: stop now instead of running the pump dry. */
         finish_penalty(machine);
         return;
     }
     PumpCommand drain = {PUMP_DRAIN, FAILED_DRAIN_PERCENT};
-    /* NOT IN CURRICULUM: same approved pump_apply/L298N PWM path as Reset draining. */
-    if (pump_apply(drain) != APP_OK) { application_fault(machine, "Drain pump error"); }
+    if (io_pump_apply(drain) != APP_OK) { application_fault(machine, "Drain pump error"); }
 }
 
-/* Project 3 reward: retry a failed camera/OCR read after READ_RETRY_US.
- * The retry announces REWARD1 again, so the laptop's --game mode repeats
- * automatically. Outputs stay OFF while waiting. */
 static void poll_read_retry(StateMachine *machine) {
     if (!machine->retry_timer_started) {
         machine->read_failed_at = time_us_32();
@@ -670,7 +698,18 @@ static void poll_read_retry(StateMachine *machine) {
 void state_machine_poll(StateMachine *machine) {
     if (machine == NULL) { return; }
     machine->controls_interrupted = false;
-    /* Drain states service their own Reset, sensor and timeout protections. */
+    uint32_t failures = app_rtos_take_failures();
+    if (failures != 0 && machine->state != STATE_FAULT) {
+        if (failures & RTOS_FAIL_LCD) {
+            machine->lcd_ready = false;
+            application_fault(machine, "LCD write error");
+        } else if (failures & RTOS_FAIL_PUMP) {
+            application_fault(machine, "Pump error");
+        } else {
+            application_fault(machine, "Button error");
+        }
+        return;
+    }
     switch (machine->state) {
 #ifdef PICO_ON_DEVICE
         case STATE_RESETTING:
@@ -683,7 +722,6 @@ void state_machine_poll(StateMachine *machine) {
         default:
             break;
     }
-    /* Common output interlocks and input validation precede gameplay work. */
     if (machine->state != STATE_BALANCING && machine->state != STATE_REWARD_SEQUENCE &&
         state_machine_stop_outputs(machine) != APP_OK) {
         application_fault(machine, "Output stop err"); return;
@@ -699,26 +737,9 @@ void state_machine_poll(StateMachine *machine) {
     }
     if (machine->state == STATE_BALANCING && !machine->sensor_valid &&
         state_machine_stop_outputs(machine) != APP_OK) { application_fault(machine, "Output stop err"); return; }
-#ifdef PICO_ON_DEVICE
-    /* Keep the sensor's steady read rhythm (one reading per
-     * WATER_SENSOR_READ_INTERVAL_MS) in states that do not use the level
-     * (after the output interlocks above have stopped the pumps):
-     * after a pause the sensor reads high and then sinks for tens of seconds
-     * (measured 2026-12-13), which would skew the next round's readings. */
-    if (machine->started && (machine->state == STATE_WAITING_FOR_RFID ||
-        machine->state == STATE_READ_FAILED || machine->state == STATE_TEXT_DISPLAYED)) {
-        uint16_t ignored = 0;
-        (void)water_level_read(&ignored);
-    }
-#endif
     switch (machine->state) {
     case STATE_REWARD_SEQUENCE:
-        /* NOT IN CURRICULUM: approved pump_stop OFF-only path during reward. */
         pump_stop();
-        {   /* Same steady sensor read rhythm as above, after the pumps stop. */
-            uint16_t ignored = 0;
-            (void)water_level_read(&ignored);
-        }
         if (reset_requested(machine, false)) { return; }
         if (show_state_message(machine) != APP_OK) { application_fault(machine, "LCD write error"); return; }
         reward_poll(machine);
@@ -729,7 +750,7 @@ void state_machine_poll(StateMachine *machine) {
     if (reset_requested(machine, false)) { return; }
     if (!service_controls(machine)) { (void)finish_interruption(machine); return; }
     ButtonEvents buttons = {false, false};
-    AppStatus button_status = buttons_poll_debounced_serviced(&buttons, service_controls, machine);
+    AppStatus button_status = io_buttons_presses(&buttons, service_controls, machine);
     if (finish_interruption(machine)) { return; }
     if (button_status != APP_OK) { application_fault(machine, "Button error"); return; }
     if (reset_requested(machine, buttons.reset_pressed)) { return; }
@@ -741,8 +762,6 @@ void state_machine_poll(StateMachine *machine) {
     switch (machine->state) {
         case STATE_WAITING_FOR_RFID:
             read_card(machine);
-            /* Preserve immediate sampling after an accepted card, but never
-             * submit using the button event from before that card was read. */
             if (machine->state != STATE_BALANCING) { return; }
             break;
         case STATE_BALANCING:
@@ -758,7 +777,6 @@ void state_machine_poll(StateMachine *machine) {
 #endif
             return;
         case STATE_TEXT_DISPLAYED:
-            /* Keep the captured text visible until Reset. */
             return;
         case STATE_RESETTING:
         case STATE_FAILURE_RECOVERY:
@@ -772,10 +790,8 @@ void state_machine_poll(StateMachine *machine) {
         begin_submit(machine);
         return;
     }
-    /* BALANCING: sample water and knob, enforce limits,
-     * refresh the LCD, then apply the permitted manual pump command. */
     uint16_t level = 0;
-    AppStatus water_status = water_level_read_serviced(&level, service_controls, machine);
+    AppStatus water_status = io_water_level(&level, service_controls, machine);
     if (finish_interruption(machine)) { return; }
     if (water_status != APP_OK || level > 1000u) {
         application_fault(machine, "Sensor error"); return;
@@ -783,11 +799,8 @@ void state_machine_poll(StateMachine *machine) {
     if (reset_requested(machine, false)) { return; }
     machine->current_level = level;
     machine->sensor_valid = true;
-    AppStatus pot_status = potentiometer_command(&machine->manual_command);
+    AppStatus pot_status = io_knob(&machine->manual_command);
     if (pot_status != APP_OK) { application_fault(machine, "Knob error"); return; }
-#if defined(PICO_ON_DEVICE) && !defined(ABYSSAL_COORDINATOR_TEST)
-    PumpCommand requested = machine->manual_command;
-#endif
     bool at_pump_limit =
         (machine->manual_command.direction == PUMP_FILL && level >= FULL_STOP_LEVEL) ||
         (machine->manual_command.direction == PUMP_DRAIN && level <= EMPTY_STOP_LEVEL);
@@ -801,22 +814,21 @@ void state_machine_poll(StateMachine *machine) {
         if (reset_requested(machine, false)) { return; }
         if (machine->state != STATE_BALANCING) { return; }
     }
-    /* NOT IN CURRICULUM: reuse approved LCD formatting/timeouts; service safety inputs. */
     uint16_t lcd_current = machine->current_level;
 #ifdef PICO_ON_DEVICE
     lcd_current = lcd_current_level(machine, lcd_current, time_us_32());
-    {   /* Diagnostic only: one balancing reading per second over USB. */
+    {
         static uint32_t last_level_print;
         uint32_t now = time_us_32();
         uint16_t raw = 0;
-        if ((uint32_t)(now - last_level_print) >= 1000000u && water_level_get_last_raw(&raw) == APP_OK) {
+        if ((uint32_t)(now - last_level_print) >= 1000000u && io_water_raw(&raw) == APP_OK) {
             last_level_print = now;
-            printf("LEVEL raw=%u level=%u target=%u\n", (unsigned)raw, (unsigned)level,
+            LOG("LEVEL raw=%u level=%u target=%u\n", (unsigned)raw, (unsigned)level,
                    (unsigned)machine->target_level);
         }
     }
 #endif
-    AppStatus lcd_status = lcd1602_show_levels_serviced(machine->target_level,
+    AppStatus lcd_status = io_lcd_levels(machine, machine->target_level,
         lcd_current, service_controls, machine);
     if (lcd_status != APP_OK && lcd_status != APP_CANCELLED) {
         machine->lcd_ready = false;
@@ -826,50 +838,8 @@ void state_machine_poll(StateMachine *machine) {
     if (!service_controls(machine)) { (void)finish_interruption(machine); return; }
     if (machine->state != STATE_BALANCING || !machine->target_valid || !machine->sensor_valid) { return; }
     bool inhibited = machine->submit_down || buttons.submit_pressed || at_pump_limit;
-    /* NOT IN CURRICULUM: Stage 3 approved existing Pump/L298N actuation for manual BALANCING only. */
-    if (!inhibited && pump_apply(machine->manual_command) != APP_OK) {
+    if (!inhibited && io_pump_apply(machine->manual_command) != APP_OK) {
         application_fault(machine, "Pump error");
         return;
     }
-#if defined(PICO_ON_DEVICE) && !defined(ABYSSAL_COORDINATOR_TEST)
-#ifdef ABYSSAL_WATER_USB_TRACE
-    static bool trace_started;
-    static uint32_t trace_start, trace_last;
-    if (lcd_status == APP_OK && stdio_usb_connected()) {
-        uint32_t now = time_us_32();
-        if (!trace_started || now - trace_last >= 1000000u) {
-            uint16_t first, median;
-            if (water_level_get_last_first_sample(&first) == APP_OK &&
-                water_level_get_last_raw(&median) == APP_OK) {
-                if (!trace_started) { trace_start = now; }
-                trace_started = true;
-                trace_last = now;
-                printf("WATER ms=%lu gpio=28 adc=2 raw=%u filtered=%u current=%u\n",
-                       (unsigned long)((now - trace_start) / 1000u),
-                       (unsigned)first, (unsigned)median, (unsigned)lcd_current);
-            }
-        }
-    }
-#endif
-    if (stdio_usb_connected() && getchar_timeout_us(0) == 'p') {
-        const char *direction = requested.direction == PUMP_DRAIN ? "drain" :
-                                requested.direction == PUMP_FILL ? "fill" : "stop";
-        uint16_t raw = 0;
-        AppStatus raw_status = water_level_get_last_raw(&raw);
-        unsigned slice = pwm_gpio_to_slice_num(PIN_PUMP_DRAIN_ENABLE);
-        unsigned period = pwm_hw->slice[slice].top + 1u;
-        unsigned compare_b = pwm_hw->slice[slice].cc >> PWM_CH0_CC_B_LSB;
-        unsigned override = (io_bank0_hw->io[PIN_PUMP_DRAIN_ENABLE].ctrl &
-                             IO_BANK0_GPIO0_CTRL_OUTOVER_BITS) >> IO_BANK0_GPIO0_CTRL_OUTOVER_LSB;
-        unsigned high_counts = 0;
-        if (gpio_get_function(PIN_PUMP_DRAIN_ENABLE) == GPIO_FUNC_PWM &&
-            override == GPIO_OVERRIDE_NORMAL && (pwm_hw->en & (1u << slice))) {
-            high_counts = compare_b < period ? compare_b : period;
-        }
-        printf("Knob: %s %u%% raw=%u raw_status=%d level=%u cutoff=%u apply=%s GP9=%u/%u\n",
-               direction, (unsigned)requested.speed_percent, (unsigned)raw, (int)raw_status,
-               (unsigned)level, (unsigned)at_pump_limit, inhibited ? "blocked" : "ok",
-               high_counts, period);
-    }
-#endif
 }

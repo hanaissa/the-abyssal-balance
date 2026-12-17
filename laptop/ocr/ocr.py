@@ -47,15 +47,9 @@ def generate_test_image(text):
         return path
 
 
-# UV ink glows cyan; under the UV LED the board looks lavender-blue. OpenCV
-# hue runs 0..179: the ink measured 90..100, the board 107..114 (2026-12-13).
-# Re-measured 2026-12-17: ink 100..108, board 113..116, so the top was raised.
 INK_HUE = (85, 106)
 INK_MIN_SATURATION = 40
 INK_MIN_VALUE = 120
-# Webcam exposure: None = the camera's automatic setting. If UV glare turns
-# the letters white in the saved photo, try a manual value such as -5
-# (more negative = darker).
 WEBCAM_EXPOSURE = None
 
 
@@ -77,7 +71,6 @@ def ink_text_image(bgr):
     min_area = 150 * (height / 1080) ** 2
     for i in range(1, count):
         _, _, _, h, area = stats[i]
-        # Letter strokes: not specks, not large glowing areas.
         if area >= min_area and height * 0.03 <= h <= height * 0.4:
             keep[labels == i] = 255
     ys, xs = np.nonzero(keep)
@@ -87,7 +80,7 @@ def ink_text_image(bgr):
     pad = 30
     crop = keep[max(0, y0 - pad):y1 + pad + 1, max(0, x0 - pad):x1 + pad + 1]
     crop = cv2.dilate(crop, np.ones((3, 3), np.uint8))
-    scale = 120.0 / max(1, y1 - y0)       # text about 120 pixels tall
+    scale = 120.0 / max(1, y1 - y0)
     crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     return 255 - crop
 
@@ -117,7 +110,6 @@ def _judge(words):
 
 
 def _use_installed_tesseract():
-    # WinGet's default installation can be used before PATH is refreshed.
     installed = Path(r'C:\Program Files\Tesseract-OCR\tesseract.exe')
     if not shutil.which('tesseract') and installed.is_file():
         import pytesseract
@@ -134,7 +126,7 @@ def recognize_text(bgr, timeout=20):
     _use_installed_tesseract()
     ink = ink_text_image(bgr)
     if ink is not None:
-        status, text, _ = _judge(_tesseract(ink, 7, timeout))   # one line of text
+        status, text, _ = _judge(_tesseract(ink, 7, timeout))
         return status, text
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     status, text, _ = _judge(_tesseract(gray, 11, timeout))
@@ -187,14 +179,11 @@ def synchronize(port, sync_id, request_id, deadline):
             raise ValueError('Invalid synchronization/request ID')
     if sync_id == request_id:
         raise ValueError('Synchronization and request IDs must differ')
-    # NOT IN CURRICULUM: owner explicitly approved reset_input_buffer only as
-    # preparation for this acknowledged Stage 4A handshake. It is not the barrier.
     port.reset_input_buffer()
     write_message(port, f'\nSYNC1 {sync_id}\n'.encode('ascii'))
     wait_control(port, f'SYNC_ACK1 {sync_id}'.encode('ascii'), deadline)
     write_message(port, f'ARM1 {sync_id} {request_id}\n'.encode('ascii'))
     wait_control(port, f'READY1 {sync_id} {request_id}'.encode('ascii'), deadline)
-    # No buffer clearing after either acknowledgment.
     write_message(port, f'C {request_id}\n'.encode('ascii'))
 
 
@@ -209,11 +198,10 @@ def process_webcam(args, cv2):
         camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
         camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
         if WEBCAM_EXPOSURE is None:
-            camera.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.75)   # DirectShow: automatic
+            camera.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.75)
         else:
-            camera.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25)   # DirectShow: manual
+            camera.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25)
             camera.set(cv2.CAP_PROP_EXPOSURE, WEBCAM_EXPOSURE)
-        # Open only for this request, discard initial frames, then OCR fresh pixels.
         frame = None
         for _ in range(10):
             ok, frame = camera.read()
@@ -243,7 +231,6 @@ def process_webcam(args, cv2):
         cv2.namedWindow('Abyssal Balance - USB webcam', cv2.WINDOW_NORMAL)
         cv2.imshow('Abyssal Balance - USB webcam', frame)
         cv2.waitKey(1)
-    # Fit the existing Pico OCR/UV deadlines; other OCR modes retain 20 seconds.
     status, text = recognize_text(frame, timeout=8)
     return path, status, text
 
@@ -275,8 +262,6 @@ def repeat_sessions(args, serial, cv2):
                     path, status, text = process_webcam(args, cv2)
                     print(f'Image: {path}', flush=True)
                 finally:
-                    # No Pico image exists: frame CRC is zero. Packet CRC and fresh
-                    # request ID still validate the reply against this submission.
                     write_message(port, response_packet(request_id, 0, status, text))
                 print(f'OCR {status} ({len(text)} characters): {ascii(text)}', flush=True)
             except (OSError, ValueError, RuntimeError, cv2.error) as error:

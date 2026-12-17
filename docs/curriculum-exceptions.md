@@ -177,3 +177,17 @@ and a 10-second total UV window, serviced between existing driver calls. The
 game announces a correct submission with an allowlisted printf notice so the
 laptop can start the existing acknowledged transport. Frame and OCR reply
 formats and existing scoped USB calls are preserved.
+
+## Milestone 3 RTOS, 2026-12-17
+
+Approval reference: owner's message "u can add not in curiclum code but just
+give me a brief explanantion on what it does". The tutorial primitives are
+used everywhere else (tasks, vTaskDelayUntil, queues, mutexes). Round 3
+replaced xQueuePeek and xTaskGetSchedulerState with course APIs.
+
+| Approved use | Location | What it does |
+|---|---|---|
+| stdio_usb_connected(), getchar_timeout_us() | src/AppRtos.c usb_task, src/main.c, drivers/camera/CameraTransport.c | USB versions of uart_is_readable / uart_getc (Tutorial 8). USB is the only link to the laptop without extra hardware. |
+| xQueueSend() | src/AppRtos.c, LCD queue and USB byte queue | Same queue as Tutorial 7 but adds to the back instead of overwriting, so no LCD message or laptop byte is lost. |
+| gpio_set_drive_strength(12 mA) | drivers/water/WaterLevel.c | The water sensor needs more than the default 4 mA; the calibration table was measured at 12 mA. |
+| FreeRTOS-Kernel V11.1.0 (vendored) | third_party/FreeRTOS-Kernel, CMakeLists.txt | The RTOS itself, RP2040 port and heap_4. |

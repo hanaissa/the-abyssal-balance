@@ -6,7 +6,7 @@
 #include "pico/stdio_usb.h"
 #endif
 
-#include "../../camera_preview/response.h"
+#include "response.h"
 
 static bool id_matches(const char *stored, const uint8_t *id) {
     for (unsigned i = 0; i < REQUEST_ID_SIZE; ++i) {
@@ -49,8 +49,6 @@ void camera_transport_init(CameraTransport *transport) {
 AppStatus camera_transport_command(CameraTransport *transport, const uint8_t *line,
     unsigned size, uint32_t now, bool authorized) {
     if (transport == NULL || line == NULL) { return APP_ERROR; }
-    /* A callback may request cancellation, but must never acknowledge from
-     * inside a sender. The caller releases the frame before processing SYNC. */
     if (transport->state == CAMERA_SENDING) { return APP_NOT_READY; }
     if (size == 22 && command_is(line,"SYNC1 ",6) && valid_id(line+6)) {
         if (id_matches(transport->retired_sync,line+6) ||
@@ -84,7 +82,7 @@ AppStatus camera_transport_command(CameraTransport *transport, const uint8_t *li
     }
     return APP_ERROR;
 }
-void camera_transport_await_reply(CameraTransport *transport, uint32_t crc, uint32_t now) {
+static void await_reply(CameraTransport *transport, uint32_t crc, uint32_t now) {
     if (transport->state == CAMERA_SENDING) {
         transport->frame_crc = crc;
         transport->since = now;
@@ -95,7 +93,6 @@ const char *camera_transport_reply(CameraTransport *transport, const uint8_t *li
     unsigned size, char text[33]) {
     text[0] = 0;
     if (transport->state != CAMERA_AWAITING_OCR) { return "Unexpected reply"; }
-    /* NOT IN CURRICULUM: Stage 4A approved shared existing OCR1/CRC validation. */
     const char *error = decode_response(line,size,(const uint8_t *)transport->request_id,
         transport->frame_crc,text);
     if (error == NULL) { camera_transport_cancel(transport); }
@@ -104,11 +101,9 @@ const char *camera_transport_reply(CameraTransport *transport, const uint8_t *li
 AppStatus camera_transport_request_webcam(CameraTransport *transport, uint32_t now) {
     if (transport == NULL || transport->state != CAMERA_SENDING) { return APP_NOT_READY; }
 #ifdef PICO_ON_DEVICE
-    char message[32];
-    int length = snprintf(message, sizeof message, "WEBCAM1 %s\n", transport->request_id);
-    if (!stdio_usb_connected() || length <= 0 || length >= (int)sizeof message ||
-        stdio_put_string(message, length, false, false) < 0) { return APP_ERROR; }
-    camera_transport_await_reply(transport, 0, now);
+    if (!stdio_usb_connected() ||
+        printf("WEBCAM1 %s\n", transport->request_id) < 0) { return APP_ERROR; }
+    await_reply(transport, 0, now);
     return APP_OK;
 #else
     (void)now;

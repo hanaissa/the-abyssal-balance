@@ -24,7 +24,7 @@ Constants (`src/main.c`): `PENALTY_DRAIN_PERCENT = 80`, `FAILURE_PENALTY_US = 15
 - FAULT is still permanent.
 
 ## Not changed (team decisions)
-- Submission tolerance stays `WATER_LEVEL_TOLERANCE = 10` (Project 3 gives "± 3" as an example).
+- Submission tolerance is `WATER_LEVEL_TOLERANCE = 25` on the 0..1000 scale (Project 3 gives "± 3" as an example).
 - Any RFID target 0..1000 is accepted.
 
 ## Tests

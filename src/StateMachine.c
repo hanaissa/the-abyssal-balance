@@ -24,6 +24,9 @@ static void clear_session(StateMachine *machine) {
     machine->level_validated = false;
     machine->current_level = 0;
     machine->lcd_level_valid = false;
+    machine->lcd_levels_shown = false;
+    machine->rfid_retry_shown = false;
+    machine->lcd_shown_target = machine->lcd_shown_current = 0;
     machine->sensor_valid = false;
     machine->check_samples = 0;
     machine->check_retry = false;
@@ -126,7 +129,6 @@ void state_machine_update(StateMachine *machine, const AppEvent *event) {
         case STATE_WAITING_FOR_RFID:
             if (event->type == APP_EVENT_RFID_AUTHORIZED &&
                 event->target_level <= 1000u) {
-                /* Fail closed rather than wrap and accept a retired token. */
                 if (machine->session_id == 0xffffffffu) {
                     state_machine_enter_fault(machine);
                     return;
@@ -184,7 +186,6 @@ void state_machine_update(StateMachine *machine, const AppEvent *event) {
             if (event->type == APP_EVENT_OCR_READY && machine->target_valid &&
                 machine->level_validated && event->session_id == machine->session_id &&
                 store_text(machine, event->text)) {
-                /* NOT IN CURRICULUM: approved pump_stop/L298N OFF path. The game loop switches UV off after writing the LCD. */
                 pump_stop();
                 camera_transport_cancel(&machine->transport);
                 machine->state = STATE_TEXT_DISPLAYED;
@@ -197,8 +198,6 @@ void state_machine_update(StateMachine *machine, const AppEvent *event) {
             }
             break;
         case STATE_FAILURE_RECOVERY:
-            /* Project 3: after the penalty drain, the Agent restarts fine-tuning
-             * on the same card. Pumps stop before manual control returns. */
             if (event->type == APP_EVENT_PENALTY_COMPLETE &&
                 event->session_id == machine->session_id && machine->target_valid) {
                 if (state_machine_stop_outputs(machine) != APP_OK) { state_machine_enter_fault(machine); return; }
@@ -211,8 +210,6 @@ void state_machine_update(StateMachine *machine, const AppEvent *event) {
             }
             break;
         case STATE_READ_FAILED:
-            /* Project 3: the camera reads the code automatically, so a failed
-             * read is retried with a fresh handshake for the same session. */
             if (event->type == APP_EVENT_READ_RETRY &&
                 event->session_id == machine->session_id &&
                 machine->target_valid && machine->level_validated) {
@@ -230,7 +227,6 @@ void state_machine_update(StateMachine *machine, const AppEvent *event) {
             }
             break;
         case STATE_TEXT_DISPLAYED:
-            /* Final screen; Reset starts a new game. */
             break;
         default:
             state_machine_enter_fault(machine);
@@ -238,12 +234,7 @@ void state_machine_update(StateMachine *machine, const AppEvent *event) {
     }
 }
 
-SystemState state_machine_state(const StateMachine *machine) {
-    return machine ? machine->state : STATE_FAULT;
-}
-
 AppStatus state_machine_stop_outputs(StateMachine *machine) {
-    /* NOT IN CURRICULUM: Stage 2 approved pump_stop/L298N shutdown only. */
     pump_stop();
     machine->manual_command.direction = PUMP_STOP;
     machine->manual_command.speed_percent = 0;
