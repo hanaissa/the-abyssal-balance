@@ -47,15 +47,15 @@ def generate_test_image(text):
         return path
 
 
-# UV ink glows cyan; under the UV LEDs the paper looks blue to purple. OpenCV
-# hue runs 0..179. The webcam's colour balance shifts between photos: ink
-# 94..103 on blue paper (hue 112), ink 100..114 on pinker paper (hue 124)
-# (2026-12-13). So the top of the ink range is set per photo, INK_PAPER_GAP
-# below the paper's colour, and never above INK_HUE[1].
-INK_HUE = (75, 118)
-INK_PAPER_GAP = 8
+# UV ink glows cyan; under the UV LED the board looks lavender-blue. OpenCV
+# hue runs 0..179: the ink measured 90..100, the board 107..114 (2026-12-13).
+INK_HUE = (75, 100)
 INK_MIN_SATURATION = 40
 INK_MIN_VALUE = 120
+# Webcam exposure: None = the camera's automatic setting. If UV glare turns
+# the letters white in the saved photo, try a manual value such as -5
+# (more negative = darker).
+WEBCAM_EXPOSURE = None
 
 
 def ink_text_image(bgr):
@@ -67,30 +67,21 @@ def ink_text_image(bgr):
 
     hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
     hue, saturation, value = cv2.split(hsv)
-    paper = hue[(value >= 200) & (hue >= 100) & (hue <= 160)]
-    top = INK_HUE[1]
-    if paper.size:
-        top = min(top, int(np.median(paper)) - INK_PAPER_GAP)
-    mask = ((hue >= INK_HUE[0]) & (hue <= top) &
+    mask = ((hue >= INK_HUE[0]) & (hue <= INK_HUE[1]) &
             (saturation >= INK_MIN_SATURATION) & (value >= INK_MIN_VALUE)).astype(np.uint8) * 255
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
     height = mask.shape[0]
-    min_area = 150 * (height / 1080) ** 2
-    # Letter strokes: not specks, not large glowing areas.
-    letters = [i for i in range(1, count)
-               if stats[i][4] >= min_area and height * 0.03 <= stats[i][3] <= height * 0.4]
-    if not letters:
-        return None
-    # The word is one line: keep only marks level with the biggest letter,
-    # which drops the cyan glow around the UV LEDs elsewhere in the photo.
     keep = np.zeros_like(mask)
-    biggest = max(letters, key=lambda i: stats[i][4])
-    line_top, line_bottom = stats[biggest][1], stats[biggest][1] + stats[biggest][3]
-    for i in letters:
-        if stats[i][1] < line_bottom and stats[i][1] + stats[i][3] > line_top:
+    min_area = 150 * (height / 1080) ** 2
+    for i in range(1, count):
+        _, _, _, h, area = stats[i]
+        # Letter strokes: not specks, not large glowing areas.
+        if area >= min_area and height * 0.03 <= h <= height * 0.4:
             keep[labels == i] = 255
     ys, xs = np.nonzero(keep)
+    if len(xs) == 0:
+        return None
     x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
     pad = 30
     crop = keep[max(0, y0 - pad):y1 + pad + 1, max(0, x0 - pad):x1 + pad + 1]
@@ -100,36 +91,53 @@ def ink_text_image(bgr):
     return 255 - crop
 
 
-def recognize_text(bgr, timeout=20):
-    """Return the display status and complete one-line text from image pixels."""
-    import cv2
+def _tesseract(image, psm, timeout):
     import pytesseract
 
+    result = pytesseract.image_to_data(image, lang='eng', config=f'--psm {psm}',
+                                       output_type=pytesseract.Output.DICT, timeout=timeout)
+    return [(word, float(score)) for word, score in zip(result['text'], result['conf'])
+            if word.strip()]
+
+
+def _judge(words):
+    """Status, text and mean confidence for one OCR attempt."""
+    text = ' '.join(word for word, score in words)
+    mean = sum(score for word, score in words) / len(words) if words else 0.0
+    if not text:
+        return 'empty', '', mean
+    if len(text) > 32:
+        return 'overflow', text, mean
+    if not re.fullmatch(r'[A-Za-z0-9 ]+', text):
+        return 'unsupported characters', text, mean
+    if any(score < 50 for word, score in words):
+        return 'low confidence', text, mean
+    return 'ok', text, mean
+
+
+def _use_installed_tesseract():
     # WinGet's default installation can be used before PATH is refreshed.
     installed = Path(r'C:\Program Files\Tesseract-OCR\tesseract.exe')
     if not shutil.which('tesseract') and installed.is_file():
+        import pytesseract
         pytesseract.pytesseract.tesseract_cmd = str(installed)
+
+
+def recognize_text(bgr, timeout=20):
+    """Return the display status and complete one-line text from image pixels.
+
+    UV ink is read first; printed dark text (--generate samples) falls back
+    to the original grayscale method."""
+    import cv2
+
+    _use_installed_tesseract()
     ink = ink_text_image(bgr)
     if ink is not None:
-        # UV ink found: read the black-on-white ink image as one line of text.
-        image, config = ink, '--psm 7'
-    else:
-        # No UV ink (e.g. --generate samples): printed dark text, as before.
-        image, config = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), '--psm 11'
-    result = pytesseract.image_to_data(image, lang='eng', config=config,
-                                       output_type=pytesseract.Output.DICT, timeout=timeout)
-    words = [(word, float(score)) for word, score in zip(result['text'], result['conf'])
-             if word.strip()]
-    text = ' '.join(word for word, score in words)
-    if not text:
-        return 'empty', ''
-    if len(text) > 32:
-        return 'overflow', text
-    if not re.fullmatch(r'[A-Za-z0-9 ]+', text):
-        return 'unsupported characters', text
-    if any(score < 50 for word, score in words):
-        return 'low confidence', text
-    return 'ok', text
+        status, text, _ = _judge(_tesseract(ink, 7, timeout))   # one line of text
+        return status, text
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    status, text, _ = _judge(_tesseract(gray, 11, timeout))
+    return status, text
 
 
 def response_packet(request_id, frame_crc, status, text):
@@ -199,9 +207,14 @@ def process_webcam(args, cv2):
             raise OSError(f'USB webcam {args.webcam_index} unavailable; check --webcam-index')
         camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
         camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
+        if WEBCAM_EXPOSURE is None:
+            camera.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.75)   # DirectShow: automatic
+        else:
+            camera.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25)   # DirectShow: manual
+            camera.set(cv2.CAP_PROP_EXPOSURE, WEBCAM_EXPOSURE)
         # Open only for this request, discard initial frames, then OCR fresh pixels.
         frame = None
-        for _ in range(6):
+        for _ in range(10):
             ok, frame = camera.read()
             if not ok or frame is None:
                 raise OSError('USB webcam failed to capture a frame')
