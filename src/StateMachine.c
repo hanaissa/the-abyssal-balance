@@ -23,7 +23,10 @@ static void clear_session(StateMachine *machine) {
     machine->target_valid = false;
     machine->level_validated = false;
     machine->current_level = 0;
+    machine->lcd_level_valid = false;
     machine->sensor_valid = false;
+    machine->check_samples = 0;
+    machine->check_retry = false;
     machine->message_valid = false;
     machine->manual_command.direction = PUMP_STOP;
     machine->manual_command.speed_percent = 0;
@@ -149,6 +152,12 @@ void state_machine_update(StateMachine *machine, const AppEvent *event) {
             }
             break;
         case STATE_CHECKING:
+            if (event->type == APP_EVENT_CHECK_UNSTABLE && machine->target_valid &&
+                event->session_id == machine->session_id) {
+                machine->sensor_valid = false;
+                machine->state = STATE_BALANCING;
+                break;
+            }
             if (machine->target_valid && machine->sensor_valid &&
                 machine->tolerance_configured && event->session_id == machine->session_id) {
                 bool matches = water_level_within_tolerance(machine->current_level,
@@ -197,6 +206,7 @@ void state_machine_update(StateMachine *machine, const AppEvent *event) {
                 machine->penalty_timer_started = false;
                 machine->level_validated = false;
                 machine->sensor_valid = false;
+                machine->lcd_level_valid = false;
                 machine->message_valid = false;
                 machine->state = STATE_BALANCING;
             }

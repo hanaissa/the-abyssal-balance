@@ -19,7 +19,8 @@ typedef struct {
     unsigned trace_count;
     unsigned pump_inits, stops, movement_calls, uv_on_calls;
     unsigned card_polls, target_reads, level_writes, message_writes, lcd_inits;
-    unsigned adc_input, water_reads, pot_reads;
+    unsigned adc_input, water_reads, pot_reads, unpowered_water_reads;
+    bool water_powered;
     unsigned stops_at_last_display;
     uint16_t displayed_target, displayed_current;
     char first[17], second[17];

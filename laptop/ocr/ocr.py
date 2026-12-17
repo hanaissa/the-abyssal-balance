@@ -47,6 +47,59 @@ def generate_test_image(text):
         return path
 
 
+# UV ink glows cyan; under the UV LEDs the paper looks blue to purple. OpenCV
+# hue runs 0..179. The webcam's colour balance shifts between photos: ink
+# 94..103 on blue paper (hue 112), ink 100..114 on pinker paper (hue 124)
+# (2026-12-13). So the top of the ink range is set per photo, INK_PAPER_GAP
+# below the paper's colour, and never above INK_HUE[1].
+INK_HUE = (75, 118)
+INK_PAPER_GAP = 8
+INK_MIN_SATURATION = 40
+INK_MIN_VALUE = 120
+
+
+def ink_text_image(bgr):
+    """Black-on-white image of only the cyan UV ink, cropped to the text.
+
+    Returns None when no letter-sized cyan marks are found."""
+    import cv2
+    import numpy as np
+
+    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+    hue, saturation, value = cv2.split(hsv)
+    paper = hue[(value >= 200) & (hue >= 100) & (hue <= 160)]
+    top = INK_HUE[1]
+    if paper.size:
+        top = min(top, int(np.median(paper)) - INK_PAPER_GAP)
+    mask = ((hue >= INK_HUE[0]) & (hue <= top) &
+            (saturation >= INK_MIN_SATURATION) & (value >= INK_MIN_VALUE)).astype(np.uint8) * 255
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    height = mask.shape[0]
+    min_area = 150 * (height / 1080) ** 2
+    # Letter strokes: not specks, not large glowing areas.
+    letters = [i for i in range(1, count)
+               if stats[i][4] >= min_area and height * 0.03 <= stats[i][3] <= height * 0.4]
+    if not letters:
+        return None
+    # The word is one line: keep only marks level with the biggest letter,
+    # which drops the cyan glow around the UV LEDs elsewhere in the photo.
+    keep = np.zeros_like(mask)
+    biggest = max(letters, key=lambda i: stats[i][4])
+    line_top, line_bottom = stats[biggest][1], stats[biggest][1] + stats[biggest][3]
+    for i in letters:
+        if stats[i][1] < line_bottom and stats[i][1] + stats[i][3] > line_top:
+            keep[labels == i] = 255
+    ys, xs = np.nonzero(keep)
+    x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
+    pad = 30
+    crop = keep[max(0, y0 - pad):y1 + pad + 1, max(0, x0 - pad):x1 + pad + 1]
+    crop = cv2.dilate(crop, np.ones((3, 3), np.uint8))
+    scale = 120.0 / max(1, y1 - y0)       # text about 120 pixels tall
+    crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    return 255 - crop
+
+
 def recognize_text(bgr, timeout=20):
     """Return the display status and complete one-line text from image pixels."""
     import cv2
@@ -56,8 +109,14 @@ def recognize_text(bgr, timeout=20):
     installed = Path(r'C:\Program Files\Tesseract-OCR\tesseract.exe')
     if not shutil.which('tesseract') and installed.is_file():
         pytesseract.pytesseract.tesseract_cmd = str(installed)
-    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    result = pytesseract.image_to_data(gray, lang='eng', config='--psm 11',
+    ink = ink_text_image(bgr)
+    if ink is not None:
+        # UV ink found: read the black-on-white ink image as one line of text.
+        image, config = ink, '--psm 7'
+    else:
+        # No UV ink (e.g. --generate samples): printed dark text, as before.
+        image, config = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), '--psm 11'
+    result = pytesseract.image_to_data(image, lang='eng', config=config,
                                        output_type=pytesseract.Output.DICT, timeout=timeout)
     words = [(word, float(score)) for word, score in zip(result['text'], result['conf'])
              if word.strip()]

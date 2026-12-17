@@ -1,19 +1,10 @@
-# Camera, OCR and LCD hardware demonstration
+# Camera and OCR tests
 
-`main.c` is an exact copy of `src/main.c` at the submission cleanup. It keeps
-the existing Camera -> OCR -> LCD behavior, initialization, single-line OCR
-configuration, display caching, 500 ms delay and error handling unchanged.
-It uses the production drivers and existing pin configuration.
-
-From a root build configured with `ABYSSAL_USE_PICO_SDK=ON`:
+The camera and OCR run on the laptop; these are host tests run with Python:
 
 ```powershell
-cmake --build build/milestone2-pico --target CameraOCR_Test
+python tests/CameraOCR_Test/test_webcam.py     # laptop webcam capture, saving, protocol
+python tests/CameraOCR_Test/test_response.py   # Pico OCR reply parser (camera_preview/response.c)
 ```
 
-Flash `build/milestone2-pico/tests/CameraOCR_Test.uf2`. The LCD shows
-`Code Captured:` and the recognized text, or `Read failed`. OCR remains
-experimental; see [the model limits](../../drivers/camera/ocr/MODEL.md).
-
-The maintained USB image preview is unchanged in [camera_preview](../../camera_preview/README.md).
-Useful host regressions remain in `picocamera/`.
+`test_response.py` compiles `response.c` with gcc, which must be on PATH.

@@ -1,0 +1,33 @@
+file,disposition
+dual-adc-drift-20261211-run1.json,Timed trace; see capture statistics
+water-50-percent-3min-20261211-152715.json,Timed trace; see capture statistics
+water-75-percent-3min-20261211-153348.json,Timed trace; see capture statistics
+water-calibration-session.json,"Metadata or derived summary; no timed trace; calibration summaries: {""dry"":{""minimum"":19,""center"":24,""maximum"":32},""50_percent"":{""minimum"":1861,""center"":1874,""maximum"":1883},""75_percent"":{""minimum"":2033,""center"":2052,""maximum"":2061},""full"":{""minimum"":2224,""center"":2231,""maximum"":2243}}"
+water-direct-gp28-75percent-60sec-20261211-181541.json,Timed trace; see capture statistics
+water-direct-gp28-75percent-first30sec-20261211-181541.json,Timed trace; see capture statistics
+water-direct-gp28-dry-60sec-20261211-181029.json,Timed trace; see capture statistics
+water-direct-gp28-dry-first30sec-20261211-181029.json,Timed trace; see capture statistics
+water-direct-gp28-first30sec-summary.json,"Metadata or derived summary; no timed trace; calibration summaries: [{""depth"":""dry"",""samples"":60,""minimum"":25,""median"":30.0,""maximum"":37,""mean"":30.5},{""depth"":""50_percent"",""samples"":60,""minimum"":1856,""median"":1913.0,""maximum"":1988,""mean"":1912.6166666666666},{""depth"":""75_percent"",""samples"":60,""minimum"":2025,""median"":2062.0,""maximum"":2112,""mean"":2066.0666666666666},{""depth"":""full"",""samples"":60,""minimum"":2304,""median"":2322.0,""maximum"":2340,""mean"":2321.9333333333334}]"
+water-direct-gp28-full-first30sec-20261211-182134.json,Timed trace; see capture statistics
+water-direct-gp28-half-60sec-20261211-181231.json,Timed trace; see capture statistics
+water-direct-gp28-half-first30sec-20261211-181231.json,Timed trace; see capture statistics
+water-drift-20261211-151202.json,Timed trace; see capture statistics
+water-gp28-pulsed-3min-20261211-172801.json,Timed trace; see capture statistics
+water-gp28-pulsed-60sec-20261211-172801.json,Timed trace; see capture statistics
+water-lcd-check-20261211-195154.json,Timed trace; see capture statistics
+water-lcd-half-fixed-20261211-195458.json,Timed trace; see capture statistics
+water-new-75-20261212-212822.jsonl,Timed trace
+water-new-75-retest-20261212-213536.jsonl,Timed trace
+water-new-75-retest-20261212-213718.jsonl,Timed trace
+water-new-dry-20261212-212116.json,Timed trace; see capture statistics
+water-new-full-20261212-213002.jsonl,Timed trace
+water-new-full-recheck-20261212-213158.jsonl,Timed trace
+water-new-half-20261212-212623.jsonl,Timed trace
+water-power-cycle-20261211-151711.json,Timed trace; see capture statistics
+water-pulsed-100-400-3min-20261211-163558.json,Timed trace; see capture statistics
+water-replacement-50-percent-3min-20261211-155238.json,Timed trace; see capture statistics
+water-replacement-session-20261211-155059.json,"Metadata or derived summary; no timed trace; calibration summaries: {""dry"":{""minimum"":20,""center"":24,""maximum"":29}}; untimed dry log: n=9, first=28, last=28, min=20, median=26, max=32, span=12"
+water-reseated-20261211-152109.json,Timed trace; see capture statistics
+water-transition-control.json,Metadata or derived summary; no timed trace
+water-transitions-analysis-20261211.json,Metadata or derived summary; no timed trace
+water-transitions-session-20261211.jsonl,Hold and transition segments analyzed separately

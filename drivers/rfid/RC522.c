@@ -107,11 +107,23 @@ AppStatus rc522_poll(RfidUid *uid) {
     if (status == STATUS_TIMEOUT) {
         return card_timeout() ? APP_NOT_READY : scan_failed("REQA timeout", (int)status);
     }
+    /* A garbled card reply (card still moving into the field, at its edge, or
+     * RF noise) is not a reader fault: with the reader itself healthy, treat
+     * it as "no card yet" so the player can simply tap again. */
     /* NOT IN CURRICULUM: Stage 2 approved existing RC522/SPI library dependency or retained C construct. */
-    if (status != STATUS_OK) { return scan_failed("REQA status", (int)status); }
-    if (length != sizeof atqa) { return scan_failed("ATQA length", (int)length); }
+    if (status != STATUS_OK) {
+        if (reader_healthy()) { printf("RFID diagnostic: REQA status %d, retrying\n", (int)status); return APP_NOT_READY; }
+        return scan_failed("REQA status", (int)status);
+    }
+    if (length != sizeof atqa) {
+        if (reader_healthy()) { printf("RFID diagnostic: ATQA length %d, retrying\n", (int)length); return APP_NOT_READY; }
+        return scan_failed("ATQA length", (int)length);
+    }
     status = PICC_Select(reader, &reader->uid, 0);
-    if (status != STATUS_OK) { return scan_failed("UID select", (int)status); }
+    if (status != STATUS_OK) {
+        if (reader_healthy()) { printf("RFID diagnostic: UID select %d, retrying\n", (int)status); return APP_NOT_READY; }
+        return scan_failed("UID select", (int)status);
+    }
     uint8_t size = reader->uid.size;
     if (size != 4 && size != 7 && size != 10) { return scan_failed("UID length", (int)size); }
 

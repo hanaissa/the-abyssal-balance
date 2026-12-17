@@ -17,9 +17,17 @@ endif()
 if(ABYSSAL_USE_PICO_SDK)
     add_executable(ADCDrift_Test ADCDrift_Test/main.c)
     target_link_libraries(ADCDrift_Test PRIVATE pico_stdlib hardware_adc)
+    target_include_directories(ADCDrift_Test PRIVATE ${CMAKE_SOURCE_DIR}/include)
     pico_enable_stdio_usb(ADCDrift_Test 1)
     pico_enable_stdio_uart(ADCDrift_Test 0)
     pico_add_extra_outputs(ADCDrift_Test)
+
+    add_executable(WaterRawCsv_Test WaterLevel_Test/raw_csv_test.c)
+    target_include_directories(WaterRawCsv_Test PRIVATE ${CMAKE_SOURCE_DIR}/include)
+    target_link_libraries(WaterRawCsv_Test PRIVATE pico_stdlib hardware_adc)
+    pico_enable_stdio_usb(WaterRawCsv_Test 1)
+    pico_enable_stdio_uart(WaterRawCsv_Test 0)
+    pico_add_extra_outputs(WaterRawCsv_Test)
 
     add_executable(WaterLevelRaw_Test WaterLevel_Test/raw_test.c
         ${CMAKE_SOURCE_DIR}/drivers/water/WaterLevel.c)
@@ -48,11 +56,32 @@ if(ABYSSAL_USE_PICO_SDK)
     pico_add_extra_outputs(WaterLevel_Test)
     target_include_directories(WaterLevel_Test PRIVATE ${CMAKE_SOURCE_DIR}/drivers/water)
 
+    add_executable(WaterLevelDriftLCD_Test WaterLevel_Test/drift_lcd_test.c)
+    target_link_libraries(WaterLevelDriftLCD_Test PRIVATE abyssal_core)
+    pico_enable_stdio_usb(WaterLevelDriftLCD_Test 1)
+    pico_enable_stdio_uart(WaterLevelDriftLCD_Test 0)
+    pico_add_extra_outputs(WaterLevelDriftLCD_Test)
+
+    # USB serial calibration: records the raw value at each tank mark and
+    # prints the WATER_CALIBRATION_RAW line for include/AppConfig.h.
+    add_executable(WaterCalibrate WaterLevel_Test/calibrate.c)
+    target_link_libraries(WaterCalibrate PRIVATE abyssal_core)
+    pico_enable_stdio_usb(WaterCalibrate 1)
+    pico_enable_stdio_uart(WaterCalibrate 0)
+    pico_add_extra_outputs(WaterCalibrate)
+
+    add_executable(water_rfid_test WaterLevel_Test/water_rfid_test.c)
+    target_link_libraries(water_rfid_test PRIVATE abyssal_core)
+    pico_enable_stdio_usb(water_rfid_test 1)
+    pico_enable_stdio_uart(water_rfid_test 0)
+    pico_add_extra_outputs(water_rfid_test)
+
 endif()
 if(NOT ABYSSAL_USE_PICO_SDK)
     add_executable(WaterLevelDriver_Test WaterLevel_Test/test_driver.c
         ${CMAKE_SOURCE_DIR}/drivers/water/WaterLevel.c)
-    target_compile_definitions(WaterLevelDriver_Test PRIVATE PICO_ON_DEVICE=1)
+    target_compile_definitions(WaterLevelDriver_Test PRIVATE PICO_ON_DEVICE=1
+        "WATER_CALIBRATION_RAW={30,1913,2062,2322}")
     target_include_directories(WaterLevelDriver_Test PRIVATE WaterLevel_Test/mock_sdk
         ${CMAKE_SOURCE_DIR}/drivers/water ${CMAKE_SOURCE_DIR}/include)
     add_test(NAME WaterLevelDriver_Test COMMAND WaterLevelDriver_Test)
@@ -66,7 +95,9 @@ if(NOT ABYSSAL_USE_PICO_SDK)
         ${CMAKE_SOURCE_DIR}/drivers/potentiometer/Potentiometer.c
         ${CMAKE_SOURCE_DIR}/drivers/buttons/Buttons.c
         ${CMAKE_SOURCE_DIR}/drivers/uv/UV_LED.c)
-    target_compile_definitions(StateMachine_Test PRIVATE PICO_ON_DEVICE=1)
+    target_compile_definitions(StateMachine_Test PRIVATE PICO_ON_DEVICE=1
+        WATER_SENSOR_READ_INTERVAL_MS=0
+        "WATER_CALIBRATION_RAW={30,1913,2062,2322}")
     target_include_directories(StateMachine_Test PRIVATE
         Integration_Test/mock_sdk WaterLevel_Test/mock_sdk
         ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src
@@ -84,7 +115,9 @@ if(NOT ABYSSAL_USE_PICO_SDK)
         ${CMAKE_SOURCE_DIR}/drivers/potentiometer/Potentiometer.c
         ${CMAKE_SOURCE_DIR}/drivers/buttons/Buttons.c
         ${CMAKE_SOURCE_DIR}/drivers/uv/UV_LED.c)
-    target_compile_definitions(Stage2Integration_Test PRIVATE PICO_ON_DEVICE=1 ABYSSAL_COORDINATOR_TEST=1)
+    target_compile_definitions(Stage2Integration_Test PRIVATE PICO_ON_DEVICE=1
+        WATER_SENSOR_READ_INTERVAL_MS=0
+        "WATER_CALIBRATION_RAW={30,1913,2062,2322}" ABYSSAL_COORDINATOR_TEST=1)
     target_include_directories(Stage2Integration_Test PRIVATE
         Integration_Test/mock_sdk WaterLevel_Test/mock_sdk
         ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src
@@ -95,7 +128,8 @@ if(NOT ABYSSAL_USE_PICO_SDK)
         ${CMAKE_SOURCE_DIR}/drivers/uv)
     add_executable(WaterLevelConversion_Test WaterLevel_Test/test_conversion.c
         ${CMAKE_SOURCE_DIR}/drivers/water/WaterLevel.c)
-    target_compile_definitions(WaterLevelConversion_Test PRIVATE PICO_ON_DEVICE=1)
+    target_compile_definitions(WaterLevelConversion_Test PRIVATE PICO_ON_DEVICE=1
+        WATER_SENSOR_READ_INTERVAL_MS=0)
     target_include_directories(WaterLevelConversion_Test PRIVATE
         WaterLevel_Test/mock_sdk ${CMAKE_SOURCE_DIR}/include
         ${CMAKE_SOURCE_DIR}/drivers/water)

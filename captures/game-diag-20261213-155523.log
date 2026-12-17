@@ -1,0 +1,102 @@
+    3227 # USB LOST: Exception calling "ReadLine" with "0" argument(s): "The I/O operation has been aborted because of either a thread exit or an application request.
+"
+   53024 # USB BACK
+   64769 RFID diagnostic: selected UID 2D 3E 17 EF; reading stored target
+   64805 RFID diagnostic: target status=0 value=500
+   85699 # USB LOST: Exception calling "ReadLine" with "0" argument(s): "The I/O operation has been aborted because of either a thread exit or an application request.
+"
+   86223 # USB BACK
+   86354 # USB LOST: Exception calling "ReadLine" with "0" argument(s): "The I/O operation has been aborted because of either a thread exit or an application request.
+"
+   98581 # USB BACK
+  112124 RFID diagnostic: REQA status 1, retrying
+  112221 RFID diagnostic: selected UID 2D 3E 17 EF; reading stored target
+  112256 RFID diagnostic: target status=0 value=500
+  132663 CHECK sample=1 t=2013ms raw=1751 level=618
+  133168 CHECK sample=2 t=2518ms raw=1725 level=604
+  133674 CHECK sample=3 t=3024ms raw=1722 level=603
+  134179 CHECK sample=4 t=3529ms raw=1716 level=600
+  134179 CHECK settled: last 3 levels 600..604, judged level=600 target=500
+  134226 FAILDRAIN t=0ms raw=1716 level=600
+  134477 FAILDRAIN t=250ms raw=1685 level=584
+  134726 FAILDRAIN t=500ms raw=1672 level=577
+  134976 FAILDRAIN t=750ms raw=1637 level=559
+  135227 FAILDRAIN t=1000ms raw=1585 level=533
+  135477 FAILDRAIN t=1250ms raw=1553 level=516
+  135726 FAILDRAIN t=1500ms raw=1518 level=499
+  135976 FAILDRAIN t=1750ms raw=1419 level=457
+  136227 FAILDRAIN t=2000ms raw=1317 level=414
+  136476 FAILDRAIN t=2250ms raw=1236 level=379
+  136729 FAILDRAIN t=2502ms raw=1195 level=362
+  136984 FAILDRAIN t=2758ms raw=944 level=256
+  169101 RESET t=419ms raw=1840 level=663
+  169356 RESET t=674ms raw=1812 level=649
+  169611 RESET t=929ms raw=1797 level=641
+  169866 RESET t=1184ms raw=1788 level=637
+  170121 RESET t=1439ms raw=1780 level=632
+  170376 RESET t=1694ms raw=1765 level=625
+  170631 RESET t=1949ms raw=1749 level=617
+  170887 RESET t=2204ms raw=1732 level=608
+  171141 RESET t=2459ms raw=1726 level=605
+  171396 RESET t=2714ms raw=1718 level=601
+  171651 RESET t=2969ms raw=1692 level=587
+  171906 RESET t=3225ms raw=1658 level=570
+  172161 RESET t=3480ms raw=1622 level=552
+  172416 RESET t=3735ms raw=1600 level=540
+  172671 RESET t=3990ms raw=1551 level=515
+  172927 RESET t=4245ms raw=1520 level=500
+  173182 RESET t=4500ms raw=1460 level=474
+  173437 RESET t=4755ms raw=1371 level=436
+  173691 RESET t=5010ms raw=1288 level=401
+  173947 RESET t=5265ms raw=1183 level=357
+  174202 RESET t=5520ms raw=1016 level=286
+  174457 RESET t=5775ms raw=745 level=171
+  174712 RESET t=6030ms raw=272 level=0
+  174712 RESET empty reached, level=0
+  180812 RFID diagnostic: selected UID 2D 3E 17 EF; reading stored target
+  180848 RFID diagnostic: target status=0 value=500
+  193798 CHECK sample=1 t=2013ms raw=1694 level=588
+  194303 CHECK sample=2 t=2518ms raw=1656 level=569
+  194809 CHECK sample=3 t=3024ms raw=1640 level=561
+  195315 CHECK sample=4 t=3529ms raw=1635 level=558
+  195820 CHECK sample=5 t=4034ms raw=1633 level=557
+  195821 CHECK settled: last 3 levels 557..561, judged level=557 target=500
+  195868 FAILDRAIN t=0ms raw=1633 level=557
+  196117 FAILDRAIN t=250ms raw=1603 level=542
+  196368 FAILDRAIN t=500ms raw=1588 level=534
+  196618 FAILDRAIN t=750ms raw=1566 level=523
+  196867 FAILDRAIN t=1000ms raw=1524 level=502
+  197117 FAILDRAIN t=1250ms raw=1462 level=475
+  197367 FAILDRAIN t=1500ms raw=1380 level=440
+  197617 FAILDRAIN t=1750ms raw=1300 level=406
+  197868 FAILDRAIN t=2000ms raw=1173 level=353
+  198118 FAILDRAIN t=2250ms raw=987 level=274
+  198370 FAILDRAIN t=2502ms raw=752 level=174
+  198625 FAILDRAIN t=2757ms raw=295 level=0
+  213505 CHECK sample=1 t=2012ms raw=1578 level=529
+  214011 CHECK sample=2 t=2518ms raw=1544 level=512
+  214516 CHECK sample=3 t=3023ms raw=1536 level=508
+  215022 CHECK sample=4 t=3529ms raw=1535 level=507
+  215023 CHECK settled: last 3 levels 507..512, judged level=507 target=500
+  215069 REWARD1
+  230683 REWARD1
+  246296 REWARD1
+  247788 RESET t=214ms raw=1719 level=601
+  248044 RESET t=469ms raw=1638 level=560
+  248299 RESET t=724ms raw=1565 level=522
+  248554 RESET t=979ms raw=1478 level=482
+  248809 RESET t=1235ms raw=1400 level=449
+  249064 RESET t=1490ms raw=1343 level=425
+  249319 RESET t=1745ms raw=1246 level=383
+  249574 RESET t=2000ms raw=1039 level=296
+  249829 RESET t=2255ms raw=715 level=158
+  250084 RESET t=2510ms raw=321 level=0
+  250085 RESET empty reached, level=0
+  252971 RFID diagnostic: REQA status 1, retrying
+  253067 RFID diagnostic: selected UID 2D 3E 17 EF; reading stored target
+  253103 RFID diagnostic: target status=0 value=500
+  364102 # USB LOST: Exception calling "ReadLine" with "0" argument(s): "The I/O operation has been aborted because of either a thread exit or an application request.
+"
+  369712 # USB BACK
+  471651 # USB LOST: Exception calling "ReadLine" with "0" argument(s): "The I/O operation has been aborted because of either a thread exit or an application request.
+"

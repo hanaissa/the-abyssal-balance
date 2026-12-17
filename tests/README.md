@@ -26,7 +26,7 @@ application's behavior, including its StateMachine initialization.
 
 Useful software regressions and dependencies remain at their original paths.
 A host build retains Potentiometer_Test, Pump_Test, LCDButtons_Test,
-WaterLevelDriver_Test, ButtonsDebounce_Test and OCR_Test. Run them with:
+WaterLevelDriver_Test and ButtonsDebounce_Test. Run them with:
 
 ```powershell
 cmake -S . -B build/milestone2-host -DABYSSAL_USE_PICO_SDK=OFF
@@ -34,6 +34,5 @@ cmake --build build/milestone2-host --config Release
 ctest --test-dir build/milestone2-host -C Release --output-on-failure
 ```
 
-The separate [camera regressions](CameraOCR_Test/picocamera/README.md) and
-[OCR tools](../tools/ocr/CMakeLists.txt) retain their existing checks and fixtures.
-The maintained [camera preview](../camera_preview/README.md) remains outside tests.
+The [camera and OCR tests](CameraOCR_Test/README.md) are Python host tests.
+The [OCR reply parser](../camera_preview/README.md) is linked into the game firmware.

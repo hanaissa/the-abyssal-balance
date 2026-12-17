@@ -29,7 +29,7 @@ int main(void) {
                   "single-byte corruption cannot authorize a card");
         }
     }
-    const uint16_t boundaries[] = {0,1000,1001,4095,65535u};
+    const uint16_t boundaries[] = {0,1,250,500,638,750,825,999,1000,1001,4095,65535u};
     for (unsigned i = 0; i < sizeof boundaries / sizeof boundaries[0]; ++i) {
         uint8_t record[16] = {'A','B','W','L',1,0,0,0,0,0,0,0,0,0,0,0};
         record[6] = (uint8_t)boundaries[i];

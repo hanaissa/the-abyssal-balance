@@ -32,6 +32,7 @@ void adc_select_input(unsigned input) { hardware.adc_input = input; }
 uint16_t adc_read(void) {
     if (hardware.adc_input == PIN_WATER_LEVEL - 26) {
         record('W');
+        if (!hardware.water_powered) { ++hardware.unpowered_water_reads; }
         ++hardware.water_reads;
         if (hardware.pump_active) { ++hardware.active_water_reads; }
         if (hardware.submit_during_water) { hardware.submit = true; }
@@ -65,7 +66,9 @@ bool gpio_get(unsigned pin) {
     }
     return true;
 }
+void gpio_set_drive_strength(unsigned pin, enum gpio_drive_strength drive) { (void)pin; (void)drive; }
 void gpio_put(unsigned pin, bool value) {
+    if (pin == PIN_WATER_POWER) { hardware.water_powered = value; return; }
     if (pin == PIN_UV_LED) {
         hardware.uv_on = value;
         if (value) { ++hardware.uv_on_calls; }

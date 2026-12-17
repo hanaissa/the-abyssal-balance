@@ -8,7 +8,8 @@ typedef enum {
     /* Project 3: failure penalty drain finished -> back to BALANCING. */
     APP_EVENT_PENALTY_COMPLETE,
     /* Project 3: retry the camera/OCR read after a READ_FAILED delay. */
-    APP_EVENT_READ_RETRY
+    APP_EVENT_READ_RETRY,
+    APP_EVENT_CHECK_UNSTABLE
 } AppEventType;
 typedef struct {
     AppEventType type;

@@ -11,6 +11,11 @@ typedef struct {
     uint32_t session_id;
     char recognized_text[33];
     uint16_t current_level;
+    uint16_t lcd_level;
+    bool lcd_level_valid;
+    int lcd_direction, lcd_pending_direction;
+    uint16_t lcd_pending_level;
+    uint32_t lcd_pending_at;
     bool sensor_valid;
     uint16_t submission_tolerance;
     bool tolerance_configured;
@@ -23,6 +28,10 @@ typedef struct {
     uint32_t reset_started_at;
     bool submit_down; /* Raw Submit inhibits movement before debounce completes. */
     bool controls_interrupted; /* Service callback cancelled blocking work. */
+    uint32_t check_started_at, check_last_sample_at;
+    uint16_t check_levels[3]; /* last levels of the Submit check (CHECK_WINDOW) */
+    unsigned check_samples;
+    bool check_retry;
     bool message_valid; /* Prevent normal refreshes from replacing state feedback. */
     SystemState message_state;
     CameraTransport transport;

@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include "StateMachine.h"
 #include "WaterLevel.h"
+#include "AppConfig.h"
 #include "mock_drivers.h"
 /* NOT IN CURRICULUM: test existing approved CRC against real production reply validation. */
 #include "../../camera_preview/crc32.h"
@@ -51,8 +52,8 @@ static void boot(StateMachine *machine) {
           "coordinator initializes and waits for a card");
     check(hardware->pump_inits == 1 && hardware->stops > 0 && hardware->lcd_inits == 1,
           "startup initializes stopped outputs and LCD");
-    check(machine->tolerance_configured && machine->submission_tolerance == 30,
-          "startup uses the approved 30-unit calibrated submission tolerance");
+    check(machine->tolerance_configured && machine->submission_tolerance == WATER_LEVEL_TOLERANCE &&
+          WATER_LEVEL_TOLERANCE == 25u, "startup uses the configured 25-unit submission tolerance");
     check(hardware->water_reads == 0 && hardware->pot_reads == 0,
           "startup does not invent sensor readings");
     state_machine_start(machine);
@@ -69,6 +70,157 @@ static void tap(StateMachine *machine, uint16_t target, uint16_t raw) {
     hardware->water_raw = raw;
     state_machine_poll(machine);
 }
+
+/* Legacy scenarios assert the final outcome; advance the mock clock through
+ * checking. The dedicated window test below polls each phase explicitly. */
+static void poll_through_checking(StateMachine *machine) {
+    state_machine_poll(machine);
+    for (unsigned i = 0; i < 20 && machine->state == STATE_CHECKING; ++i) {
+        mock_hardware()->now += 250000u;
+        state_machine_poll(machine);
+    }
+}
+
+/* Submit check: wait 2 s for the water to calm, read every 0.5 s, judge as
+ * soon as the last 3 levels agree within 8 units, else "Reading unstable"
+ * at 8 s. Test table: 1913 -> 500, 2062 -> 750 (about 1.7 units per count). */
+static void test_submit_window(void) {
+    static const struct {
+        uint16_t target, start_raw;
+        uint16_t raw[13];
+        unsigned count, judged_after;   /* judged_after 0: never settles */
+        uint16_t level;
+        SystemState result;
+        const char *row;
+    } runs[] = {
+        /* Steady mismatch: judged on the third reading, using the latest one. */
+        {500, 1913, {2061, 2063, 2062}, 3, 3, 750, STATE_FAILURE_RECOVERY, "Level: 750"},
+        /* Steady match. */
+        {500, 2062, {1912, 1914, 1913}, 3, 3, 500, STATE_REWARD_SEQUENCE, "Level: 500"},
+        /* Measured shape: rises after the pumps stop, then holds. Judged only
+         * once settled (levels 579, 621, 638, 646, 648, 648). */
+        {500, 1913, {1960, 1985, 1995, 2000, 2001, 2001}, 6, 6, 648,
+         STATE_FAILURE_RECOVERY, "Level: 648"},
+        /* Keeps moving about 17 units per reading: never judged. */
+        {500, 1913, {1913, 1923, 1933, 1943, 1953, 1963, 1973, 1983, 1993, 2003, 2013, 2023, 2033},
+         13, 0, 0, STATE_CHECKING, "Reading unstable"},
+    };
+    for (unsigned run = 0; run < sizeof runs / sizeof runs[0]; ++run) {
+        StateMachine machine;
+        boot(&machine);
+        tap(&machine, runs[run].target, runs[run].start_raw);
+        MockHardware *hardware = mock_hardware();
+        unsigned reads = hardware->water_reads;
+        unsigned movements = hardware->movement_calls;
+        hardware->pot_raw = 4095;
+        hardware->submit = true;
+        state_machine_poll(&machine);
+        check(machine.state == STATE_CHECKING && !machine.sensor_valid &&
+              hardware->water_reads == reads && !hardware->pump_active,
+              "Submit discards the pre-stop result and starts checking without acquiring yet");
+        hardware->now += 1999999u;
+        state_machine_poll(&machine);
+        check(hardware->water_reads > reads && machine.check_samples == 0,
+              "the sensor keeps being read during the 2 s settle time, but nothing is judged");
+        ++hardware->now;
+        unsigned taken = 0;
+        for (unsigned i = 0; i < runs[run].count; ++i) {
+            hardware->water_raw = runs[run].raw[i];
+            unsigned before = machine.check_samples;
+            state_machine_poll(&machine);
+            if (machine.check_samples != before || machine.state != STATE_CHECKING) { ++taken; }
+            if (machine.state != STATE_CHECKING || machine.check_retry) { break; }
+            hardware->now += 500000u;
+        }
+        check(hardware->movement_calls == movements && hardware->unpowered_water_reads == 0 &&
+              !hardware->pump_active && !hardware->uv_on, "check readings run with outputs off");
+        if (runs[run].judged_after) {
+            check(taken == runs[run].judged_after,
+                  "Submit is judged as soon as the last 3 readings agree");
+            check(machine.state == runs[run].result && machine.current_level == runs[run].level &&
+                  row_equals(hardware->first, runs[run].row),
+                  "settled match or mismatch judges and shows the latest reading");
+        } else {
+            check(taken == 12 && machine.state == STATE_CHECKING && machine.check_retry &&
+                  row_equals(hardware->first, "Reading unstable") &&
+                  row_equals(hardware->second, "Try again") && !machine.level_validated,
+                  "a reading that keeps moving for 8 s gives retry feedback without a game result");
+            hardware->now += 1000000u;
+            state_machine_poll(&machine);
+            check(machine.state == STATE_BALANCING && machine.target_valid && !machine.sensor_valid &&
+                  !hardware->pump_active, "retry returns to balancing with the same RFID target");
+        }
+    }
+    StateMachine machine;
+    boot(&machine);
+    tap(&machine, 500, 1913);
+    MockHardware *hardware = mock_hardware();
+    hardware->submit = true;
+    state_machine_poll(&machine);
+    hardware->now += 8000000u;
+    state_machine_poll(&machine);
+    check(row_equals(hardware->first, "Reading unstable") && !machine.level_validated,
+          "expired acquisition window with insufficient samples cannot judge Submit");
+    hardware->reset = true;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_RESETTING && !machine.target_valid && !hardware->pump_active,
+          "Reset interrupts the retry message before balancing resumes");
+
+    boot(&machine);
+    tap(&machine, 500, 1913);
+    hardware = mock_hardware();
+    hardware->submit = true;
+    state_machine_poll(&machine);
+    hardware->now += 2000000u;
+    hardware->reset_during_water = true;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_RESETTING && !machine.target_valid && !hardware->pump_active &&
+          !hardware->uv_on && machine.check_samples == 0,
+          "Reset cancels a fresh batch during checking and clears its state");
+}
+
+static void test_lcd_reversal(void) {
+    StateMachine machine;
+    boot(&machine);
+    tap(&machine, 750, 2062);
+    MockHardware *hardware = mock_hardware();
+    check(hardware->displayed_current == 750, "LCD starts from the first valid measurement");
+
+    /* Linear placeholder table: 1913 -> 500, 1973 -> 601, 1977 -> 607. */
+    const uint16_t samples[] = {1913, 1913, 1973, 1913, 1973, 1977, 1913, 1977, 1913, 1913, 1913};
+    const uint16_t expected[] = {750, 500, 500, 500, 500, 607, 607, 607, 607, 607, 500};
+    for (unsigned i = 0; i < sizeof samples / sizeof samples[0]; ++i) {
+        hardware->now += i == 9 ? 1500001u : 1072000u;
+        hardware->water_raw = samples[i];
+        state_machine_poll(&machine);
+        check(hardware->displayed_current == expected[i],
+              "LCD ignores isolated reversals, confirms sustained movement, and expires old candidates");
+        if (i == 2) {
+            check(machine.current_level == 601 && machine.target_level == 750,
+                  "LCD filtering leaves the measured level and RFID target intact");
+        }
+    }
+
+    AppEvent event = {APP_EVENT_RESET, 0, NULL, machine.session_id, false, false, false, 0};
+    state_machine_update(&machine, &event);
+    event.type = APP_EVENT_RESET_COMPLETE;
+    state_machine_update(&machine, &event);
+    tap(&machine, 1000, 1973);
+    check(hardware->displayed_current == 601, "new round displays its first sample immediately");
+
+    boot(&machine);
+    tap(&machine, 500, 2062);
+    hardware = mock_hardware();
+    const uint16_t logged[] = {2014, 2022, 2026, 1913, 1973, 1913};
+    for (unsigned i = 0; i < sizeof logged / sizeof logged[0]; ++i) {
+        hardware->now += 1072000u;
+        hardware->water_raw = logged[i];
+        state_machine_poll(&machine);
+        check(hardware->displayed_current != 601, "the surrounding trace does not confirm the 601 spike");
+    }
+}
+
+#define state_machine_poll poll_through_checking
 
 static void press_submit(StateMachine *machine) {
     MockHardware *hardware = mock_hardware();
@@ -91,7 +243,10 @@ static void test_targets_and_knob(void) {
         check(machine.sensor_valid && machine.current_level == targets[i] &&
               hardware->displayed_target == targets[i] && hardware->displayed_current == targets[i],
               "LCD receives calibrated current and unchanged card target");
-        check(hardware->water_reads == 5 && hardware->pot_reads == 1,
+        /* One steady-rhythm reading while waiting for the card, one balancing
+         * reading (host tests disable the 250 ms reuse, so both are fresh). */
+        check(hardware->water_reads == 2 * WATER_SENSOR_SAMPLES && hardware->pot_reads == 1 &&
+              hardware->unpowered_water_reads == 0 && !hardware->water_powered,
               "real sensor and knob drivers select their separate ADC channels");
         machine.tolerance_configured = false;
         hardware->submit = true;
@@ -133,18 +288,15 @@ static void test_targets_and_knob(void) {
 
 static void test_submission_boundaries(void) {
     /* Test-only non-identity mapping: raw = 100 + 2 * calibrated level.
-     * A 30-unit accepted difference is 60 ADC counts, so comparing raw ADC
+     * A 25-unit accepted difference is 50 ADC counts, so comparing raw ADC
      * against the submission tolerance would fail these boundary checks. */
-    const WaterLevelCalibrationPoint points[4] = {
-        {100,100,100}, {1100,1100,1100},
-        {1600,1600,1600}, {2100,2100,2100}
-    };
+    const uint16_t points[4] = {100, 1100, 1600, 2100};
     const struct { uint16_t target, current; bool accepted; } cases[] = {
-        {0,0,true}, {0,30,true}, {0,31,false},
-        {500,469,false}, {500,470,true}, {500,500,true},
-        {500,530,true}, {500,531,false},
-        {750,719,false}, {750,720,true}, {750,780,true}, {750,781,false},
-        {1000,969,false}, {1000,970,true}, {1000,1000,true}
+        {0,0,true}, {0,25,true}, {0,26,false},
+        {500,474,false}, {500,475,true}, {500,500,true},
+        {500,525,true}, {500,526,false},
+        {750,724,false}, {750,725,true}, {750,775,true}, {750,776,false},
+        {1000,974,false}, {1000,975,true}, {1000,1000,true}
     };
     for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
         StateMachine machine;
@@ -159,7 +311,7 @@ static void test_submission_boundaries(void) {
               "submission compares calibrated levels, not raw ADC counts");
         check(machine.level_validated == cases[i].accepted &&
               machine.state == (cases[i].accepted ? STATE_REWARD_SEQUENCE : STATE_FAILURE_RECOVERY),
-              "inclusive +/-30 passes and +/-31 fails, including scale endpoints");
+              "inclusive +/-25 passes and +/-26 fails, including scale endpoints");
         check(!hardware->pump_active, "boundary submission stops pumps");
     }
 }
@@ -175,7 +327,7 @@ static void test_invalid_cards_and_initialization(void) {
         hardware->target = 1001;
         state_machine_poll(&machine);
         check(machine.state == STATE_WAITING_FOR_RFID && !machine.target_valid &&
-              hardware->water_reads == 0 && starts_with(hardware->first,"Invalid card"),
+              !machine.sensor_valid && starts_with(hardware->first,"Invalid card"),
               "malformed, unsupported and out-of-range cards cannot start balancing");
         tap(&machine, 500, 1913);
         check(machine.state == STATE_BALANCING, "a later valid card works after rejection");
@@ -204,7 +356,8 @@ static void test_failures(void) {
         tap(&machine,750,2062);
         check(state_machine_set_tolerance(&machine,0) == APP_OK,"explicit synthetic tolerance");
         MockHardware *hardware = mock_hardware();
-        hardware->submit = true;
+        /* The knob is a balancing input and is deliberately not read during checking. */
+        hardware->submit = i != 2;
         if (i == 0) { hardware->water_raw = 4096; }
         if (i == 1) { water_level_clear_calibration(); }
         if (i == 2) { hardware->pot_raw = 4096; }
@@ -212,7 +365,7 @@ static void test_failures(void) {
         unsigned stops = hardware->stops;
         state_machine_poll(&machine);
         check(machine.state == STATE_FAULT && !machine.target_valid && !machine.sensor_valid &&
-              !machine.level_validated, "sensor/calibration/knob/LCD failure cannot produce successful submission");
+              !machine.level_validated, "sensor/calibration/LCD failure in Submit or a balancing knob failure latches fault");
         check(i == 3 ? (!machine.lcd_ready && !hardware->pump_active) : hardware->stops_at_last_display > stops,
               "fault reporting stops outputs and never retries a failed LCD");
         hardware->reset = true;
@@ -351,11 +504,11 @@ static void test_lcd_feedback(void) {
     check(state_machine_set_tolerance(&machine,0) == APP_OK,"explicit mismatch test tolerance");
     press_submit(&machine);
     check(machine.state == STATE_FAILURE_RECOVERY && row_equals(hardware->first,"Level: 500") &&
-          row_equals(hardware->second,"Failed. Retry"), "incorrect submission shows level and failure");
+          row_equals(hardware->second,"Failed. Draining"), "incorrect submission shows level and failure");
     messages = hardware->message_writes;
     for (unsigned i = 0; i < 20; ++i) { state_machine_poll(&machine); }
     check(machine.state == STATE_FAILURE_RECOVERY && hardware->message_writes == messages &&
-          row_equals(hardware->second,"Failed. Retry"),
+          row_equals(hardware->second,"Failed. Draining"),
           "failure feedback is written once and stays during the penalty");
     hardware->reset = true;
     state_machine_poll(&machine);
@@ -603,7 +756,7 @@ static void test_manual_pump_safety(void) {
     mismatch_hardware->submit = true;
     state_machine_poll(&mismatch);
     check(mismatch.state == STATE_FAILURE_RECOVERY && !mismatch_hardware->pump_active &&
-          mismatch.current_level == 750 && row_equals(mismatch_hardware->second,"Failed. Retry"),
+          mismatch.current_level == 750 && row_equals(mismatch_hardware->second,"Failed. Draining"),
           "powered Submit uses fresh sensor data and enters recovery with pumps OFF");
     StateMachine machine;
     powered(&machine,true);
@@ -833,9 +986,19 @@ static void test_automatic_reward_timing(void) {
     start_reward(&machine, true);
     arm_reward(&machine);
     hardware = mock_hardware();
-    hardware->now = machine.uv_on_since + 10000000u;
+    /* This is an independent assertion of the current 15-second policy. */
+    hardware->now = machine.uv_on_since + 14999999u;
     state_machine_poll(&machine);
-    check(machine.state == STATE_READ_FAILED && !hardware->uv_on && hardware->webcam_requests == 0,
+    check(hardware->uv_on && !hardware->pump_active && hardware->webcam_requests == 1,
+          "UV session may still request the camera just before its cutoff");
+
+    start_reward(&machine, true);
+    arm_reward(&machine);
+    hardware = mock_hardware();
+    hardware->now = machine.uv_on_since + 15000000u;
+    state_machine_poll(&machine);
+    check(machine.state == STATE_READ_FAILED && !hardware->uv_on &&
+          !hardware->pump_active && hardware->webcam_requests == 0,
           "an overdue UV session switches off without starting another driver call");
 }
 
@@ -856,17 +1019,18 @@ static void test_failure_penalty(void) {
     hardware->now = 1000;
     state_machine_poll(&machine);
     check(machine.state == STATE_FAILURE_RECOVERY && hardware->drain_active && !hardware->fill_active &&
-          hardware->applied.direction == PUMP_DRAIN && hardware->applied.speed_percent == 80,
-          "failure penalty drains at 80% and never fills");
-    hardware->now = 1000 + 1499999;
+          hardware->applied.direction == PUMP_DRAIN && hardware->applied.speed_percent == 100 &&
+          row_equals(hardware->second,"Failed. Draining"),
+          "failed Submit shows Failed. Draining and drains at 100% without filling");
+    hardware->now = 1000 + 4999999;
     state_machine_poll(&machine);
     check(machine.state == STATE_FAILURE_RECOVERY && hardware->drain_active,
-          "penalty drain continues until 1.5 s have elapsed");
-    hardware->now = 1000 + 1500000;
+          "failed-Submit drain continues until 5 s have elapsed");
+    hardware->now = 1000 + 5000000;
     state_machine_poll(&machine);
     check(machine.state == STATE_BALANCING && !hardware->pump_active &&
           machine.target_level == 750 && machine.target_valid && machine.session_id == session &&
-          !machine.level_validated, "after 1.5 s pumps stop and the same game returns to balancing");
+          !machine.level_validated, "after 5 s pumps stop and the same game returns to balancing");
     state_machine_poll(&machine);
     check(machine.state == STATE_BALANCING && starts_with(hardware->first,"Target:") &&
           starts_with(hardware->second,"Current:"), "balancing level display resumes after the penalty");
@@ -874,11 +1038,11 @@ static void test_failure_penalty(void) {
     unsigned messages = hardware->message_writes;
     press_submit(&machine);
     check(machine.state == STATE_FAILURE_RECOVERY && hardware->message_writes > messages &&
-          row_equals(hardware->second,"Failed. Retry"), "a second failure shows feedback again");
+          row_equals(hardware->second,"Failed. Draining"), "a second failure shows feedback again");
     /* And can pass after re-tuning. */
     hardware->now += 1;
     state_machine_poll(&machine);
-    hardware->now += 1500000;
+    hardware->now += 5000000;
     state_machine_poll(&machine);
     hardware->water_raw = 2062;
     press_submit(&machine);
@@ -902,20 +1066,36 @@ static void test_failure_penalty(void) {
     hardware->reset = false;
     outputs_off();
 
-    /* Empty tank: nothing to drain, but the penalty time still applies. */
+    /* Empty tank: nothing to drain; return to balancing at once. */
     boot(&machine);
     tap(&machine,750,24);
     hardware = mock_hardware();
     check(state_machine_set_tolerance(&machine,0) == APP_OK,"penalty empty tolerance");
     press_submit(&machine);
     hardware->submit = false;
+    unsigned moves = hardware->movement_calls;
     hardware->now = 5;
     state_machine_poll(&machine);
-    check(machine.state == STATE_FAILURE_RECOVERY && !hardware->pump_active,
-          "an empty tank is never drained");
-    hardware->now = 5 + 1500000;
+    check(machine.state == STATE_BALANCING && !hardware->pump_active &&
+          hardware->movement_calls == moves, "an empty tank is never drained and play resumes at once");
+    outputs_off();
+
+    /* Sensor reaches empty part-way: the drain stops before the time limit.
+     * Dry-sensor noise a few units above 0 still counts as empty. */
+    boot(&machine);
+    tap(&machine,750,1913);
+    hardware = mock_hardware();
+    check(state_machine_set_tolerance(&machine,0) == APP_OK,"penalty early-empty tolerance");
+    press_submit(&machine);
+    hardware->submit = false;
+    hardware->now = 10;
     state_machine_poll(&machine);
-    check(machine.state == STATE_BALANCING && !hardware->pump_active,"empty-tank penalty still returns to balancing");
+    check(machine.state == STATE_FAILURE_RECOVERY && hardware->drain_active,"drain starts while water remains");
+    hardware->now = 10 + 1000000;
+    hardware->water_raw = 60;                /* level 8: dry sensor noise */
+    state_machine_poll(&machine);
+    check(machine.state == STATE_BALANCING && !hardware->pump_active,
+          "drain stops when the sensor reads empty, before 5 s");
     outputs_off();
 
     /* Sensor failure during the penalty latches FAULT with pumps off. */
@@ -982,6 +1162,8 @@ static void test_read_retry(void) {
 }
 
 int main(void) {
+    test_submit_window();
+    test_lcd_reversal();
     test_submission_boundaries();
     test_production_reward();
     test_automatic_reward_timing();

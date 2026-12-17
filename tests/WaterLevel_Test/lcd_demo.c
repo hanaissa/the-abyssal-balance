@@ -3,6 +3,7 @@
 #include "WaterLevel.h"
 #include "LCD1602.h"
 #include "RC522.h"
+#include "replacement_sensor_estimate.h"
 
 enum { SAMPLE_MS = 500, CHANGE_COUNTS = 1, TARGET_TOLERANCE = 3 };
 
@@ -19,9 +20,9 @@ static int stop_with_diagnostics(const char *message) {
 /* The entry point only prompts/dispatches; capture, validation, filtering and
  * conversion are production WaterLevel APIs. No buttons/pins are reassigned. */
 static bool calibration_input(unsigned *stage, bool *ready) {
-    static WaterLevelCalibrationPoint points[4];
+    static uint16_t points[WATER_LEVEL_CALIBRATION_POINTS];
     static const char keys[] = {'0', '5', '7', '1'};
-    static const char *names[] = {"Dry", "50%", "75%", "Full"};
+    static const char *names[] = {"Dry", "Tip wet", "Half wet", "Full"};
     int key = getchar_timeout_us(0);
     if (key == '0') {
         water_level_clear_calibration();
@@ -38,14 +39,12 @@ static bool calibration_input(unsigned *stage, bool *ready) {
         *stage = 4;
         return true;
     }
-    printf("CAL %s: min=%u center=%u max=%u\n", names[*stage],
-           (unsigned)points[*stage].minimum, (unsigned)points[*stage].center,
-           (unsigned)points[*stage].maximum);
+    printf("CAL %s: raw=%u\n", names[*stage], (unsigned)points[*stage]);
     ++*stage;
     if (*stage == 4) {
         status = water_level_set_calibration(points);
         if (status != APP_OK) {
-            puts("CAL REJECTED: overlapping/touching or invalid ranges. No adjustment applied; ask owner before proceeding.");
+            puts("CAL REJECTED: marks must rise from dry to full. Start again with 0.");
         } else {
             *ready = true;
             puts("CAL ACCEPTED in RAM. Tap a card. Reboot restores measured defaults.");
@@ -95,9 +94,8 @@ int main(void) {
     AppStatus previous_card_status = APP_NOT_READY;
     unsigned calibration_stage = 0;
     bool calibration_ready = water_level_is_calibrated();
-    puts("GP28/ADC2, direct 3V3. Selected 30-second ranges: dry=25..37, 50%=1856..1988, 75%=2025..2112, full=2304..2340.");
-    puts("Provisional calibration: longer runs showed drift. Tap a target card.");
-    puts("Optional calibration: 0=dry, 5=50%, 7=75%, 1=full. Reboot restores selected demo ranges.");
+    puts("Replacement sensor LCD test. Tap a target card to compare against the live estimate.");
+    puts("Optional calibration: 0=dry, 5=50%, 7=75%, 1=full. Reboot restores the test estimate.");
     for (;;) {
         if (calibration_input(&calibration_stage, &calibration_ready)) {
             have_reading = false;
@@ -166,6 +164,7 @@ int main(void) {
             showing_error = true;
             have_reading = false;
         } else {
+            if (calibration_stage == 0) { current = estimate_water_units(raw); }
             /* Continuous test telemetry, including readings inside a calibrated
              * band. Uptime distinguishes depth changes from Pico restarts.
              * raw is the existing five-sample ADC median, before conversion. */

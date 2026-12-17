@@ -12,9 +12,10 @@ Pico's 40-pin header, with USB at the top. The USB webcam connects to the laptop
 | Submit button | GP14 | 19 |
 | Reset button | GP15 | 20 |
 | RC522 MISO / NSS / SCK / MOSI / RST | GP16 / GP17 / GP18 / GP19 / GP20 | 21 / 22 / 24 / 25 / 26 |
+| Water sensor + (switched power) | GP2 | 4 |
 | UV LED driver control | GP22 | 29 |
 | Potentiometer | GP26 (ADC0) | 31 |
-| Water level sensor | GP28 (ADC2) | 34 |
+| Water level sensor signal (S) | GP28 (ADC2) | 34 |
 
 ## Two fixed-direction pumps on one L298N
 

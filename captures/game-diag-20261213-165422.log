@@ -1,0 +1,45 @@
+   12007 RFID diagnostic: selected UID 3D 91 DF EE; reading stored target
+   12062 RFID diagnostic: block 4 target read failed, status=1
+   20823 # USB LOST: Exception calling "ReadLine" with "0" argument(s): "The I/O operation has been aborted because of either a thread exit or an application request.
+"
+   25482 # USB BACK
+   33904 RFID diagnostic: REQA status 1, retrying
+   34000 RFID diagnostic: selected UID 3D 91 DF EE; reading stored target
+   34035 RFID diagnostic: target status=0 value=750
+   34040 LEVEL raw=1517 level=652 target=750
+   35064 LEVEL raw=1513 level=650 target=750
+   36094 LEVEL raw=1509 level=647 target=750
+   37123 LEVEL raw=1521 level=655 target=750
+   38152 LEVEL raw=1514 level=650 target=750
+   39174 LEVEL raw=1512 level=649 target=750
+   40201 LEVEL raw=1516 level=652 target=750
+   41230 LEVEL raw=1512 level=649 target=750
+   42259 LEVEL raw=1515 level=651 target=750
+   43282 LEVEL raw=1515 level=651 target=750
+   44310 LEVEL raw=1510 level=648 target=750
+   45339 LEVEL raw=1514 level=650 target=750
+   46367 LEVEL raw=1503 level=643 target=750
+   47392 LEVEL raw=1508 level=647 target=750
+   48216 # USB LOST: Exception calling "ReadLine" with "0" argument(s): "The I/O operation has been aborted because of either a thread exit or an application request.
+"
+   48727 # USB BACK
+   49448 LEVEL raw=1521 level=655 target=750
+   49805 # USB LOST: Exception calling "ReadLine" with "0" argument(s): "The I/O operation has been aborted because of either a thread exit or an application request.
+"
+   50315 # USB BACK
+   50431 # USB LOST: Exception calling "ReadLine" with "0" argument(s): "The I/O operation has been aborted because of either a thread exit or an application request.
+"
+   54538 # USB BACK
+   54579 LEVEL raw=1556 level=677 target=750
+   55601 LEVEL raw=1559 level=679 target=750
+   56627 LEVEL raw=1628 level=723 target=750
+   57656 LEVEL raw=1642 level=732 target=750
+   58682 LEVEL raw=1629 level=723 target=750
+   59705 LEVEL raw=1628 level=723 target=750
+   60731 LEVEL raw=1625 level=721 target=750
+   61760 LEVEL raw=1630 level=724 target=750
+   62788 LEVEL raw=1655 level=740 target=750
+   63812 LEVEL raw=1663 level=745 target=750
+   64839 LEVEL raw=1690 level=767 target=750
+   65864 LEVEL raw=1699 level=775 target=750
+   66892 LEVEL raw=1724 level=797 target=750
