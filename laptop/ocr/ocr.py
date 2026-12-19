@@ -10,52 +10,13 @@ import zlib
 
 CAPTURES = Path(__file__).resolve().parents[2] / 'captures'
 
-
-def generate_test_image(text):
-    """Render a printed OCR sample and return its absolute PNG path."""
-    import cv2
-    import numpy as np
-
-    if not re.fullmatch(r'[A-Za-z0-9 ]{1,128}', text) or not text.strip():
-        raise ValueError('Use 1 to 128 letters, digits or spaces for the sample')
-    font = cv2.FONT_HERSHEY_SIMPLEX
-    (width, height), baseline = cv2.getTextSize(text, font, 1.5, 2)
-    image = np.full((height + baseline + 40, width + 40), 255, dtype=np.uint8)
-    cv2.putText(image, text, (20, 20 + height), font, 1.5, 0, 2, cv2.LINE_AA)
-    ok, encoded = cv2.imencode('.png', image)
-    if not ok:
-        raise OSError('OpenCV failed to encode the test image')
-
-    directory = CAPTURES / 'test-images'
-    directory.mkdir(parents=True, exist_ok=True)
-    stem = datetime.now().strftime('synthetic-%Y%m%d-%H%M%S-%f')
-    suffix = 0
-    while True:
-        name = stem if suffix == 0 else f'{stem}-{suffix}'
-        path = directory / f'{name}.png'
-        try:
-            stream = path.open('xb')
-        except FileExistsError:
-            suffix += 1
-            continue
-        try:
-            with stream:
-                stream.write(encoded)
-        except OSError:
-            path.unlink()
-            raise
-        return path
-
-
 INK_HUE = (85, 106)
 INK_MIN_SATURATION = 40
 INK_MIN_VALUE = 120
 WEBCAM_EXPOSURE = None
 
-
 def ink_text_image(bgr):
     """Black-on-white image of only the cyan UV ink, cropped to the text.
-
     Returns None when no letter-sized cyan marks are found."""
     import cv2
     import numpy as np
@@ -94,21 +55,6 @@ def _tesseract(image, psm, timeout):
             if word.strip()]
 
 
-def _judge(words):
-    """Status, text and mean confidence for one OCR attempt."""
-    text = ' '.join(word for word, score in words)
-    mean = sum(score for word, score in words) / len(words) if words else 0.0
-    if not text:
-        return 'empty', '', mean
-    if len(text) > 32:
-        return 'overflow', text, mean
-    if not re.fullmatch(r'[A-Za-z0-9 ]+', text):
-        return 'unsupported characters', text, mean
-    if any(score < 50 for word, score in words):
-        return 'low confidence', text, mean
-    return 'ok', text, mean
-
-
 def _use_installed_tesseract():
     installed = Path(r'C:\Program Files\Tesseract-OCR\tesseract.exe')
     if not shutil.which('tesseract') and installed.is_file():
@@ -118,9 +64,8 @@ def _use_installed_tesseract():
 
 def recognize_text(bgr, timeout=20):
     """Return the display status and complete one-line text from image pixels.
+    Read UV ink first, then use grayscale OCR if no ink is detected."""
 
-    UV ink is read first; printed dark text (--generate samples) falls back
-    to the original grayscale method."""
     import cv2
 
     _use_installed_tesseract()
@@ -281,7 +226,6 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--game', action='store_true', help='Serve automatic Pico gameplay webcam requests')
     source.add_argument('--image', type=Path, help='Recognize an existing image offline')
-    source.add_argument('--generate', metavar='TEXT', help='Generate a printed OCR sample')
     parser.add_argument('--port', default='COM3')
     parser.add_argument('--webcam-index', type=int, default=1)
     parser.add_argument('--output', type=Path, help='PNG path relative to captures/')
@@ -289,9 +233,6 @@ def main():
     args = parser.parse_args()
     try:
         import cv2
-        if args.generate is not None:
-            print(f'Saved synthetic image: {generate_test_image(args.generate)}')
-            return 0
         if args.image:
             path = args.image.resolve()
             frame = cv2.imread(str(path))
